@@ -54,7 +54,7 @@ object ArtworkLoader {
 
             // Notifications need a software bitmap; hardware bitmaps cannot be parcelled.
             thumbnail.copy(Bitmap.Config.ARGB_8888, false) ?: thumbnail
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             null
         }
     }
@@ -65,12 +65,12 @@ object ArtworkLoader {
             retriever.setDataSource(context, uri)
             val picture = retriever.embeddedPicture ?: return null
             decodeScaled(picture)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             null
         } finally {
             try {
                 retriever.release()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Nothing else to do while releasing the retriever.
             }
         }
