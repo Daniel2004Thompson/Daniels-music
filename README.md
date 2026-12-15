@@ -67,7 +67,7 @@ This project is not compiled on a phone or in Termux. Instead, GitHub Actions bu
    ```
 
 3. Open the repository's **Actions** tab and wait for the **Build Daniels Music** workflow to finish (it also runs on manual `workflow_dispatch`).
-4. Download the `daniels-music-debug-apk` artifact, extract it, and install the `.apk` on your Android device.
+4. Download the `daniels-music-debug-apk` artifact, extract it, and install the `.apk` on your Android device. Each successful build also publishes a GitHub Release (`debug-build-<run-number>`) with the APK attached, so you can grab it directly from the **Releases** page.
 5. Grant the audio permission on first launch.
 
 The workflow uses JDK 17, the Gradle wrapper, and uploads `app/build/outputs/apk/debug/*.apk`.

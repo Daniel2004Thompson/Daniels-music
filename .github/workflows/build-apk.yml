@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -77,3 +80,25 @@ jobs:
           name: daniels-music-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="debug-build-${GITHUB_RUN_NUMBER}"
+          TITLE="Daniels Music debug build ${GITHUB_RUN_NUMBER}"
+          APKS=(app/build/outputs/apk/debug/*.apk)
+          if [ ! -f "${APKS[0]}" ]; then
+            echo "No APK found to release" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${APKS[@]}" --clobber
+            gh release edit "$TAG" --title "$TITLE"
+          else
+            gh release create "$TAG" "${APKS[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "Automatic debug APK build from commit ${GITHUB_SHA}."
+          fi
