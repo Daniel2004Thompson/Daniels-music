@@ -1,0 +1,79 @@
+name: Build Debug APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          # Gradle 8.13 with AGP 8.13.2 targets JDK 17.
+          # Java 21 is only required for AGP 9+ / Gradle 9+.
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER="$(command -v sdkmanager 2>/dev/null || true)"
+          if [ -z "$SDKMANAGER" ] && [ -d "${ANDROID_HOME:-}/cmdline-tools" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1 || true)"
+          fi
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          else
+            echo "sdkmanager not found; using preinstalled Android SDK licenses"
+          fi
+
+      - name: Prepare debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ -s "debug.keystore.base64" ]; then
+            echo "Decoding debug.keystore.base64"
+            base64 --decode debug.keystore.base64 > "$KEYSTORE"
+          elif [ -s "debug.keystore" ]; then
+            echo "Using existing debug.keystore"
+            cp debug.keystore "$KEYSTORE"
+          else
+            echo "debug.keystore.base64 missing or empty; generating fallback debug keystore"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          chmod 600 "$KEYSTORE"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Matches gradle/wrapper/gradle-wrapper.properties (Gradle 8.13).
+          gradle-version: '8.13'
+
+      - name: Build debug APK
+        run: |
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon
+          else
+            gradle :app:assembleDebug --no-daemon
+          fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: daniels-music-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
