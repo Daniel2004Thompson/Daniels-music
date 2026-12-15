@@ -1,0 +1,22 @@
+# Build outputs
+build/
+/app/build/
+
+# Gradle
+.gradle/
+.kotlin/
+
+# Local configuration (SDK path, machine-specific settings)
+local.properties
+
+# Signing material
+*.jks
+*.keystore
+
+# IDE and OS files
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
