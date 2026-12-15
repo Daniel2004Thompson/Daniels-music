@@ -56,7 +56,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      * returns from the system settings screen.
      */
     fun refreshPermission() {
-        val granted = hasAudioPermission(getApplication())
+        val granted = hasAudioPermission(getApplication<Application>())
         val wasGranted = _hasPermission.value
         _hasPermission.value = granted
 
