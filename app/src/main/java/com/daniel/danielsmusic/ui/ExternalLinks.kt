@@ -16,3 +16,9 @@ internal fun openExternalUrl(context: Context, url: String?) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(secureUrl)))
     }
 }
+
+internal fun youTubeSearchUrl(query: String): String =
+    "https://www.youtube.com/results?search_query=${Uri.encode(query.trim())}"
+
+internal fun youTubeMusicSearchUrl(query: String): String =
+    "https://music.youtube.com/search?q=${Uri.encode(query.trim())}"

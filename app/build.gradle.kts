@@ -18,8 +18,8 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "5.0.1"
+        versionCode = 10
+        versionName = "5.0.2"
         buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoClientId\"")
     }
 

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -84,9 +85,10 @@ internal fun OnlineContent(
         state.tracks.isEmpty() && query.isNotBlank() -> OnlineMessageState(
             icon = Icons.Rounded.Search,
             title = "No matching tracks",
-            message = "Jamendo only hosts independent and Creative Commons music, so some mainstream artists may not be available. Try a different song title or artist.",
+            message = "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Search on YouTube below or try another artist.",
             actionLabel = "Clear search",
             onAction = onClearSearch,
+            extraContent = { OnlineYouTubeLinks(query = query) },
             colors = BrandColors.Lagoon,
         )
         state.tracks.isEmpty() -> OnlineMessageState(
@@ -144,6 +146,15 @@ private fun OnlineTrackList(
                     )
                 },
             )
+        }
+
+        if (query.isNotBlank()) {
+            item(key = "online-youtube-links") {
+                OnlineYouTubeLinks(
+                    query = query,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                )
+            }
         }
 
         items(items = state.tracks, key = { track -> track.id }) { track ->
@@ -403,6 +414,44 @@ private fun OnlineLoadingState() {
 }
 
 @Composable
+private fun OnlineYouTubeLinks(
+    query: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val trimmedQuery = query.trim()
+    if (trimmedQuery.isEmpty()) return
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "Not finding it here? Search on",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillChip(
+                label = "YouTube",
+                selected = false,
+                icon = Icons.Rounded.Public,
+                onClick = { openExternalUrl(context, youTubeSearchUrl(trimmedQuery)) },
+                modifier = Modifier.weight(1f),
+            )
+            PillChip(
+                label = "YouTube Music",
+                selected = false,
+                icon = Icons.Rounded.Public,
+                onClick = { openExternalUrl(context, youTubeMusicSearchUrl(trimmedQuery)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
 private fun OnlineMessageState(
     icon: ImageVector,
     title: String,
@@ -410,6 +459,7 @@ private fun OnlineMessageState(
     colors: List<Color>,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -462,6 +512,10 @@ private fun OnlineMessageState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (extraContent != null) {
+            Spacer(Modifier.height(20.dp))
+            extraContent()
+        }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(24.dp))
             GradientButton(text = actionLabel, onClick = onAction)
