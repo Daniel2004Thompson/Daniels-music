@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
@@ -64,6 +65,7 @@ fun OnlineScreen(
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMdundo: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -97,7 +99,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Search Jamendo and Audius, then stream or download",
+                                text = "Search Jamendo and Audius, or open Mdundo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -189,8 +191,17 @@ fun OnlineScreen(
                                 },
                                 onClick = { onSourceChange(onlineSource) },
                                 modifier = Modifier.weight(1f),
+                                horizontalPadding = 8.dp,
                             )
                         }
+                        PillChip(
+                            label = "Mdundo",
+                            selected = false,
+                            icon = Icons.Rounded.LibraryMusic,
+                            onClick = { onOpenMdundo(query) },
+                            modifier = Modifier.weight(1f),
+                            horizontalPadding = 8.dp,
+                        )
                     }
                 }
             },
@@ -225,6 +236,7 @@ fun OnlineScreen(
                     onRetry = onRetry,
                     onClearSearch = { onQueryChange("") },
                     onOpenYouTube = onOpenYouTube,
+                    onOpenMdundo = onOpenMdundo,
                 )
             }
         }

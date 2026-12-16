@@ -92,8 +92,10 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var showOnline by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
+    var showMdundo by rememberSaveable { mutableStateOf(false) }
     var youtubeInitialQuery by rememberSaveable { mutableStateOf("") }
     var youtubeMusicMode by rememberSaveable { mutableStateOf(false) }
+    var mdundoInitialQuery by rememberSaveable { mutableStateOf("") }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val openYouTube: (String, Boolean) -> Unit = { query, musicOnly ->
@@ -101,6 +103,12 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         youtubeMusicMode = musicOnly
         viewModel.pausePlayback()
         showYouTube = true
+    }
+
+    val openMdundo: (String) -> Unit = { query ->
+        mdundoInitialQuery = query
+        viewModel.pausePlayback()
+        showMdundo = true
     }
 
     val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
@@ -223,6 +231,12 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             initialMusicMode = youtubeMusicMode,
             onBack = { showYouTube = false },
         )
+    } else if (showMdundo) {
+        BackHandler { showMdundo = false }
+        MdundoScreen(
+            initialQuery = mdundoInitialQuery,
+            onBack = { showMdundo = false },
+        )
     } else if (showOnline) {
         BackHandler { showOnline = false }
         OnlineScreen(
@@ -242,6 +256,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
+            onOpenMdundo = openMdundo,
         )
     } else if (showDownloads) {
         BackHandler { showDownloads = false }
@@ -280,6 +295,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenOnline = { showOnline = true },
             onOpenDownloads = { showDownloads = true },
             onOpenYouTube = openYouTube,
+            onOpenMdundo = openMdundo,
             onQueryChange = viewModel::setQuery,
             onOnlineQueryChange = viewModel::setOnlineQuery,
             onOnlineTrackClick = viewModel::playOnlineTrack,

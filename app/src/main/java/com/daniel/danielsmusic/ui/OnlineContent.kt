@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -67,6 +68,7 @@ internal fun OnlineContent(
     onRetry: () -> Unit,
     onClearSearch: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMdundo: (String) -> Unit,
 ) {
     val context = LocalContext.current
     when {
@@ -90,14 +92,18 @@ internal fun OnlineContent(
             title = "No matching tracks",
             message = when (source) {
                 OnlineSource.JAMENDO ->
-                    "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Try Audius or search on YouTube below."
+                    "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Try Audius, YouTube, or Mdundo below."
                 OnlineSource.AUDIUS ->
-                    "No matching Audius tracks. Audius features independent artists, remixes, and artist-uploaded music. Try another search or open YouTube below."
+                    "No matching Audius tracks. Audius features independent artists, remixes, and artist-uploaded music. Try another search, YouTube, or Mdundo below."
             },
             actionLabel = "Clear search",
             onAction = onClearSearch,
             extraContent = {
-                OnlineYouTubeLinks(query = query, onOpenYouTube = onOpenYouTube)
+                OnlineYouTubeLinks(
+                    query = query,
+                    onOpenYouTube = onOpenYouTube,
+                    onOpenMdundo = onOpenMdundo,
+                )
             },
             colors = BrandColors.Lagoon,
         )
@@ -123,6 +129,7 @@ internal fun OnlineContent(
             onDownload = onDownload,
             onLicenseClick = { url -> openExternalUrl(context, url) },
             onOpenYouTube = onOpenYouTube,
+            onOpenMdundo = onOpenMdundo,
         )
     }
 }
@@ -142,6 +149,7 @@ private fun OnlineTrackList(
     onDownload: (OnlineTrack) -> Unit,
     onLicenseClick: (String) -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMdundo: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -167,6 +175,7 @@ private fun OnlineTrackList(
                 OnlineYouTubeLinks(
                     query = query,
                     onOpenYouTube = onOpenYouTube,
+                    onOpenMdundo = onOpenMdundo,
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
@@ -437,6 +446,7 @@ private fun OnlineLoadingState() {
 private fun OnlineYouTubeLinks(
     query: String,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMdundo: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trimmedQuery = query.trim()
@@ -468,6 +478,14 @@ private fun OnlineYouTubeLinks(
                 modifier = Modifier.weight(1f),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        PillChip(
+            label = "Mdundo",
+            selected = false,
+            icon = Icons.Rounded.LibraryMusic,
+            onClick = { onOpenMdundo(trimmedQuery) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

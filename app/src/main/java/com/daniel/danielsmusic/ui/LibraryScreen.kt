@@ -110,6 +110,7 @@ fun LibraryScreen(
     onOpenOnline: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMdundo: (String) -> Unit,
     onQueryChange: (String) -> Unit,
     onOnlineQueryChange: (String) -> Unit,
     onOnlineTrackClick: (OnlineTrack) -> Unit,
@@ -200,6 +201,7 @@ fun LibraryScreen(
                         onRetry = onRetryOnline,
                         onClearSearch = { onOnlineQueryChange("") },
                         onOpenYouTube = onOpenYouTube,
+                        onOpenMdundo = onOpenMdundo,
                     )
                     isLoading && songs.isEmpty() -> LoadingState()
                     errorMessage != null && songs.isEmpty() -> ErrorState(

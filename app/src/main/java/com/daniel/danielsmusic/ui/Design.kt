@@ -326,6 +326,7 @@ fun PillChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    horizontalPadding: Dp = 14.dp,
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
@@ -343,7 +344,7 @@ fun PillChip(
                 },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = horizontalPadding, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
