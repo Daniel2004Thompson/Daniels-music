@@ -10,10 +10,14 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daniel.danielsmusic.data.ThemeMode
 import com.daniel.danielsmusic.ui.DanielsMusicApp
 import com.daniel.danielsmusic.ui.DanielsMusicTheme
+import com.daniel.danielsmusic.ui.SplashScreen
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
 
 class MainActivity : ComponentActivity() {
@@ -29,6 +33,12 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
+            // Show the branded splash on fresh launches only, so rotating the
+            // device does not replay it.
+            var showSplash by rememberSaveable {
+                mutableStateOf(savedInstanceState == null)
+            }
+
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
@@ -38,17 +48,20 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
-            LaunchedEffect(darkTheme) {
+            LaunchedEffect(darkTheme, showSplash) {
+                // Keep light status-bar icons on the dark splash screen even
+                // when the app is set to the light theme.
+                val useLightBars = !darkTheme && !showSplash
                 enableEdgeToEdge(
-                    statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
-                    } else {
+                    statusBarStyle = if (useLightBars) {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
                     },
-                    navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(Color.TRANSPARENT)
-                    } else {
+                    navigationBarStyle = if (useLightBars) {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
                     },
                 )
             }
@@ -57,7 +70,11 @@ class MainActivity : ComponentActivity() {
                 darkTheme = darkTheme,
                 dynamicColor = dynamicColor,
             ) {
-                DanielsMusicApp(viewModel = viewModel)
+                if (showSplash) {
+                    SplashScreen(onFinished = { showSplash = false })
+                } else {
+                    DanielsMusicApp(viewModel = viewModel)
+                }
             }
         }
     }

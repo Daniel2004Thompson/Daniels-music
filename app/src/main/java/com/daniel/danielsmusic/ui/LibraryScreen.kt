@@ -350,8 +350,8 @@ private fun LibraryHeader(
                 unfocusedLeadingIconColor = scheme.onSurfaceVariant,
                 focusedTrailingIconColor = scheme.onSurfaceVariant,
                 unfocusedTrailingIconColor = scheme.onSurfaceVariant,
-                focusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.8f),
-                unfocusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.8f),
+                focusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
+                unfocusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
                 focusedTextColor = scheme.onSurface,
                 unfocusedTextColor = scheme.onSurface,
             ),
@@ -360,25 +360,33 @@ private fun LibraryHeader(
         Spacer(Modifier.height(12.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LibraryFilter.entries.forEach { filter ->
-                PillChip(
-                    label = filter.label,
-                    selected = libraryFilter == filter,
-                    onClick = { onFilterChange(filter) },
-                    icon = when (filter) {
-                        LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
-                        LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
-                    },
-                )
+            // Filter chips scroll horizontally when space is tight, while the
+            // sort chip stays pinned and fully visible at the trailing edge.
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LibraryFilter.entries.forEach { filter ->
+                    PillChip(
+                        label = filter.label,
+                        selected = libraryFilter == filter,
+                        onClick = { onFilterChange(filter) },
+                        icon = when (filter) {
+                            LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
+                            LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
+                        },
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
             }
 
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
 
             Box {
                 PillChip(
@@ -601,7 +609,7 @@ private fun SongRow(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                     color = if (isCurrent) scheme.primary else scheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))

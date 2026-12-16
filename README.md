@@ -20,7 +20,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Now Playing screen** — blurred artwork backdrop, swipe left/right to change tracks, favorite toggle, queue access, and full playback controls.
 - **Mini player** — docked progress bar and controls at the bottom of the library.
 - **Themes** — system / dark / light modes plus Material You dynamic color on Android 12+.
-- **Professional app icon** — gradient adaptive icon with safe-zone artwork, legacy PNG fallbacks, Android 13 themed/monochrome icon, and a branded splash screen on Android 12+.
+- **Professional app icon** — gradient adaptive icon with safe-zone artwork, legacy PNG fallbacks, Android 13 themed/monochrome icon, and a branded aurora splash screen (system splash on Android 12+ plus a matching animated in-app splash on every version).
 - **Permissions** — asks for audio access at runtime with a friendly explanation screen and a shortcut to app settings if access is denied.
 - **Persistence** — favorites, playlists, sort/filter choices, theme, dynamic color, and playback speed are saved on device.
 
@@ -57,6 +57,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   └── ArtworkBitmapLoader.kt   # Media3 BitmapLoader for notifications/lock screen
 ├── ui/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
+│   ├── SplashScreen.kt          # Animated aurora launch screen
 │   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
 │   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
 │   ├── QueueScreen.kt           # Up Next queue with reorder/remove
@@ -75,8 +76,10 @@ app/src/main/java/com/daniel/danielsmusic/
 
 The launcher icon is a custom gradient adaptive icon with a safe-zone music mark, Android 13
 themed/monochrome support, legacy PNG fallbacks for Android 7–7.1, and a branded Android 12+
-splash screen. Editable artwork is in [`docs/icon.svg`](docs/icon.svg), and the Android vector
-layers live in `app/src/main/res/drawable/ic_launcher_*.xml`.
+splash screen. The splash artwork lives in `app/src/main/res/drawable/ic_splash_icon.xml`
+(system splash) and `ic_splash_emblem.xml` (Compose splash). Editable artwork is in
+[`docs/icon.svg`](docs/icon.svg), and the Android vector layers live in
+`app/src/main/res/drawable/ic_launcher_*.xml`.
 
 ## Building the APK
 
