@@ -8,6 +8,21 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
+
+private val SEARCH_NOISE_WORDS = setOf(
+    "song",
+    "songs",
+    "music",
+    "track",
+    "tracks",
+    "mp3",
+    "audio",
+)
+
+private val SEARCH_TOKEN_REGEX = Regex("[^\\p{L}\\p{N}]+")
+private val POSSESSIVE_REGEX = Regex("(?i)['’]s\\b")
+private val SEARCH_WHITESPACE_REGEX = Regex("\\s+")
 
 class NoInternetException(cause: Throwable? = null) : IOException("No internet connection", cause)
 
@@ -32,6 +47,13 @@ class JamendoRepository(private val clientId: String) {
         }
 
     private fun requestTracks(query: String): List<OnlineTrack> {
+        val normalizedQuery = normalizeQuery(query)
+        val tracks = requestTrackPage(normalizedQuery)
+        if (normalizedQuery.isEmpty()) return tracks
+        return filterAndRankSearchResults(tracks, normalizedQuery)
+    }
+
+    private fun requestTrackPage(query: String): List<OnlineTrack> {
         val requestUrl = buildUrl(query)
         val connection = try {
             URL(requestUrl).openConnection() as? HttpURLConnection
@@ -82,13 +104,13 @@ class JamendoRepository(private val clientId: String) {
     }
 
     private fun buildUrl(query: String): String {
+        val trimmedQuery = query.trim()
         val params = mutableListOf(
             "client_id" to clientId,
             "format" to "json",
-            "limit" to "50",
+            "limit" to if (trimmedQuery.isEmpty()) "50" else "200",
             "type" to "single albumtrack",
         )
-        val trimmedQuery = query.trim()
         if (trimmedQuery.isEmpty()) {
             params += "order" to "popularity_total"
         } else {
@@ -99,6 +121,66 @@ class JamendoRepository(private val clientId: String) {
             "${encode(key)}=${encode(value)}"
         }
         return "https://api.jamendo.com/v3.0/tracks/?$queryString"
+    }
+
+    private fun normalizeQuery(raw: String): String {
+        val cleaned = raw.trim()
+            .replace(POSSESSIVE_REGEX, "")
+            .replace(SEARCH_WHITESPACE_REGEX, " ")
+        if (cleaned.isEmpty()) return ""
+        val tokens = cleaned.lowercase(Locale.ROOT)
+            .split(SEARCH_TOKEN_REGEX)
+            .filter { token -> token.isNotEmpty() }
+        if (tokens.isEmpty()) return ""
+        val meaningful = tokens.filterNot { token -> token in SEARCH_NOISE_WORDS }
+        return (meaningful.ifEmpty { tokens }).joinToString(" ")
+    }
+
+    private fun filterAndRankSearchResults(
+        tracks: List<OnlineTrack>,
+        normalizedQuery: String,
+    ): List<OnlineTrack> {
+        val tokens = normalizedQuery.split(" ").filter { token -> token.isNotEmpty() }
+        if (tokens.isEmpty()) return tracks
+        val phrase = tokens.joinToString(" ")
+
+        return tracks
+            .filter { track ->
+                val searchable = buildString {
+                    append(track.name.lowercase(Locale.ROOT))
+                    append(' ')
+                    append(track.artistName.lowercase(Locale.ROOT))
+                    append(' ')
+                    append(track.albumName.lowercase(Locale.ROOT))
+                }
+                tokens.all { token -> searchable.contains(token) }
+            }
+            .sortedWith(
+                compareBy<OnlineTrack> { track ->
+                    searchRelevance(track, phrase, tokens)
+                },
+            )
+            .distinctBy { track -> track.id }
+            .take(50)
+    }
+
+    private fun searchRelevance(
+        track: OnlineTrack,
+        phrase: String,
+        tokens: List<String>,
+    ): Int {
+        val name = track.name.lowercase(Locale.ROOT)
+        val artist = track.artistName.lowercase(Locale.ROOT)
+        val album = track.albumName.lowercase(Locale.ROOT)
+        return when {
+            name == phrase || artist == phrase -> 0
+            name.startsWith(phrase) || artist.startsWith(phrase) -> 1
+            name.contains(phrase) || artist.contains(phrase) -> 2
+            album.contains(phrase) -> 3
+            tokens.all { token -> artist.contains(token) } -> 4
+            tokens.all { token -> name.contains(token) } -> 5
+            else -> 6
+        }
     }
 
     private fun parseTracks(body: String): List<OnlineTrack> {

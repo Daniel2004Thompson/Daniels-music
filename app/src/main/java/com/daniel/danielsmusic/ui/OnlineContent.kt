@@ -83,8 +83,8 @@ internal fun OnlineContent(
         )
         state.tracks.isEmpty() && query.isNotBlank() -> OnlineMessageState(
             icon = Icons.Rounded.Search,
-            title = "No matches",
-            message = "Try a different song title or artist.",
+            title = "No matching tracks",
+            message = "Jamendo only hosts independent and Creative Commons music, so some mainstream artists may not be available. Try a different song title or artist.",
             actionLabel = "Clear search",
             onAction = onClearSearch,
             colors = BrandColors.Lagoon,
