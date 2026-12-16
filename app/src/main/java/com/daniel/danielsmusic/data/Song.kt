@@ -11,4 +11,5 @@ data class Song(
     val uri: Uri,
     val trackNumber: Int = 0,
     val dateAddedSeconds: Long = 0L,
+    val mimeType: String? = null,
 )

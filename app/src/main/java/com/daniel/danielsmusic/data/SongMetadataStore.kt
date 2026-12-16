@@ -1,0 +1,112 @@
+package com.daniel.danielsmusic.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Context.songMetadataDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "daniels_music_song_metadata",
+)
+
+/**
+ * Stores user-visible song metadata in DataStore: custom display names and the folders
+ * the user added through the system folder picker. Original audio files are never touched.
+ */
+class SongMetadataStore(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    val customNames: Flow<Map<String, String>> =
+        appContext.songMetadataDataStore.data.map { preferences ->
+            parseNames(preferences[KEY_CUSTOM_NAMES])
+        }
+
+    suspend fun loadFolderUris(): List<String> =
+        parseList(appContext.songMetadataDataStore.data.first()[KEY_FOLDER_URIS])
+
+    suspend fun addFolderUri(uri: String) {
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        appContext.songMetadataDataStore.edit { preferences ->
+            val current = parseList(preferences[KEY_FOLDER_URIS])
+            if (trimmed !in current) {
+                preferences[KEY_FOLDER_URIS] = encodeList(current + trimmed)
+            }
+        }
+    }
+
+    suspend fun setCustomName(songUri: String, customName: String?) {
+        if (songUri.isEmpty()) return
+        appContext.songMetadataDataStore.edit { preferences ->
+            val current = parseNames(preferences[KEY_CUSTOM_NAMES])
+            val trimmed = customName?.trim().orEmpty()
+            val updated = if (trimmed.isEmpty()) {
+                current - songUri
+            } else {
+                current + (songUri to trimmed)
+            }
+            if (updated.isEmpty()) {
+                preferences[KEY_CUSTOM_NAMES] = "{}"
+            } else {
+                preferences[KEY_CUSTOM_NAMES] = encodeNames(updated)
+            }
+        }
+    }
+
+    private fun parseNames(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = root.optString(key).trim()
+                    if (key.isNotEmpty() && value.isNotEmpty()) {
+                        put(key, value)
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeNames(names: Map<String, String>): String {
+        val root = JSONObject()
+        names.forEach { (uri, name) -> root.put(uri, name) }
+        return root.toString()
+    }
+
+    private fun parseList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val value = array.optString(index).trim()
+                    if (value.isNotEmpty() && value !in this) {
+                        add(value)
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeList(values: List<String>): String {
+        val array = JSONArray()
+        values.forEach { value -> array.put(value) }
+        return array.toString()
+    }
+
+    private companion object {
+        val KEY_CUSTOM_NAMES = stringPreferencesKey("custom_song_names")
+        val KEY_FOLDER_URIS = stringPreferencesKey("music_folder_uris")
+    }
+}

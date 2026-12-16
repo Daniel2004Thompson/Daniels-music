@@ -62,5 +62,5 @@ class MusicRepository(private val context: Context) {
     }
 }
 
-private fun String?.cleanValue(): String? =
+internal fun String?.cleanValue(): String? =
     this?.trim()?.takeIf { it.isNotEmpty() && it != "<unknown>" }

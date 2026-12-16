@@ -31,8 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicOff
@@ -106,6 +108,8 @@ fun LibraryScreen(
     onAddToQueue: (Song) -> Unit,
     onAddToPlaylist: (Long, Long) -> Unit,
     onCreatePlaylistWithSong: (String, Long) -> Unit,
+    onAddFolder: () -> Unit,
+    onRenameSong: (Song, String) -> Unit,
     onOpenPlaylists: () -> Unit,
     onRetry: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -114,6 +118,7 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var renameSongTarget by remember { mutableStateOf<Song?>(null) }
 
     AuroraBackground {
         Scaffold(
@@ -131,6 +136,7 @@ fun LibraryScreen(
                     onFilterChange = onFilterChange,
                     onThemeModeChange = onThemeModeChange,
                     onDynamicColorChange = onDynamicColorChange,
+                    onAddFolder = onAddFolder,
                     onOpenPlaylists = onOpenPlaylists,
                 )
             },
@@ -174,6 +180,7 @@ fun LibraryScreen(
                         onPlayNext = onPlayNext,
                         onAddToQueue = onAddToQueue,
                         onAddToPlaylist = { song -> addToPlaylistSong = song },
+                        onRename = { song -> renameSongTarget = song },
                         onShare = { song -> shareSong(context, song) },
                     )
                 }
@@ -196,6 +203,17 @@ fun LibraryScreen(
             },
         )
     }
+
+    renameSongTarget?.let { song ->
+        RenameSongDialog(
+            initialName = song.title,
+            onDismiss = { renameSongTarget = null },
+            onConfirm = { newName ->
+                onRenameSong(song, newName)
+                renameSongTarget = null
+            },
+        )
+    }
 }
 
 @Composable
@@ -211,6 +229,7 @@ private fun LibraryHeader(
     onFilterChange: (LibraryFilter) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onAddFolder: () -> Unit,
     onOpenPlaylists: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -299,6 +318,24 @@ private fun LibraryHeader(
                                 checked = dynamicColor,
                                 onCheckedChange = null,
                             )
+                        },
+                    )
+                    HorizontalDivider()
+                    Text(
+                        text = "LIBRARY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add folder") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Folder, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onAddFolder()
                         },
                     )
                 }
@@ -439,6 +476,7 @@ private fun SongList(
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onRename: (Song) -> Unit,
     onShare: (Song) -> Unit,
 ) {
     LazyColumn(
@@ -475,6 +513,7 @@ private fun SongList(
                 onPlayNext = { onPlayNext(song) },
                 onAddToQueue = { onAddToQueue(song) },
                 onAddToPlaylist = { onAddToPlaylist(song) },
+                onRename = { onRename(song) },
                 onShare = { onShare(song) },
             )
         }
@@ -564,6 +603,7 @@ private fun SongRow(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onRename: () -> Unit,
     onShare: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -700,6 +740,16 @@ private fun SongRow(
                         onClick = {
                             menuExpanded = false
                             onAddToPlaylist()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Edit, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onRename()
                         },
                     )
                     DropdownMenuItem(
@@ -979,6 +1029,53 @@ private fun AddToPlaylistDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Done")
+            }
+        },
+    )
+}
+
+@Composable
+private fun RenameSongDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Rename song") },
+        text = {
+            Column {
+                Text(
+                    text = "Only the name shown in the app changes. Your audio file stays untouched.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = { Text("Song name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         },
     )

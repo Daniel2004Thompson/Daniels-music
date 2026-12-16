@@ -7,13 +7,18 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.daniel.danielsmusic.data.Song
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -32,6 +37,9 @@ class PlayerConnection(
     private val _state = MutableStateFlow(PlayerUiState(playbackSpeed = initialSpeed))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var pendingAction: ((MediaController) -> Unit)? = null
@@ -44,6 +52,18 @@ class PlayerConnection(
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             updateState(player)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _messages.tryEmit(PLAYBACK_ERROR_MESSAGE)
+            val mediaController = controller ?: return
+            if (mediaController.hasNextMediaItem()) {
+                mediaController.seekToNextMediaItem()
+                mediaController.prepare()
+                mediaController.play()
+            } else {
+                mediaController.pause()
+            }
         }
     }
 
@@ -283,10 +303,12 @@ class PlayerConnection(
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun toMediaItem(song: Song): MediaItem =
         MediaItem.Builder()
             .setMediaId(song.id.toString())
             .setUri(song.uri)
+            .setMimeType(song.mimeType)
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(song.title)
@@ -364,5 +386,9 @@ class PlayerConnection(
             return playerDuration
         }
         return player.currentMediaItem?.mediaMetadata?.durationMs?.takeIf { it > 0L } ?: 0L
+    }
+
+    private companion object {
+        const val PLAYBACK_ERROR_MESSAGE = "Can't play this file"
     }
 }

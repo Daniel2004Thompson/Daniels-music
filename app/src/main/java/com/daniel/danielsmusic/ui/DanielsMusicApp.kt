@@ -1,11 +1,14 @@
 package com.daniel.danielsmusic.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daniel.danielsmusic.data.audioPermission
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun DanielsMusicApp(viewModel: MusicViewModel) {
@@ -40,6 +44,20 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onPermissionResult(granted)
+    }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = OpenFolderContract,
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addMusicFolder(uri)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     var autoRequested by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +201,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
                 viewModel.createPlaylist(name, songId)
                 Unit
             },
+            onAddFolder = { folderPickerLauncher.launch(Unit) },
+            onRenameSong = viewModel::renameSong,
             onOpenPlaylists = { showPlaylists = true },
             onRetry = viewModel::loadSongs,
             onTogglePlayPause = viewModel::togglePlayPause,
@@ -190,6 +210,20 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenNowPlaying = { showNowPlaying = true },
         )
     }
+}
+
+private val OpenFolderContract = object : ActivityResultContract<Unit, Uri?>() {
+    override fun createIntent(context: Context, input: Unit): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+            )
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
 
 private fun openAppSettings(context: Context) {
