@@ -15,16 +15,18 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
-          # Gradle 8.13 with AGP 8.13.2 targets JDK 17.
+          # Project uses AGP 8.13.2 with Gradle 8.13 (app/build.gradle.kts,
+          # gradle/wrapper/gradle-wrapper.properties), which target JDK 17.
           # Java 21 is only required for AGP 9+ / Gradle 9+.
           distribution: temurin
           java-version: '17'
 
       - name: Accept Android SDK licenses
         run: |
+          # ubuntu-latest ships the Android SDK, so no setup-android action needed.
           SDKMANAGER="$(command -v sdkmanager 2>/dev/null || true)"
           if [ -z "$SDKMANAGER" ] && [ -d "${ANDROID_HOME:-}/cmdline-tools" ]; then
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1 || true)"
@@ -32,7 +34,7 @@ jobs:
           if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           else
-            echo "sdkmanager not found; using preinstalled Android SDK licenses"
+            echo "sdkmanager not found; relying on preinstalled Android SDK licenses"
           fi
 
       - name: Prepare debug keystore
@@ -40,15 +42,20 @@ jobs:
           mkdir -p "$HOME/.android"
           KEYSTORE="$HOME/.android/debug.keystore"
           if [ -s "debug.keystore.base64" ]; then
+            # Use the committed keystore when it was pushed to GitHub.
             echo "Decoding debug.keystore.base64"
             base64 --decode debug.keystore.base64 > "$KEYSTORE"
           elif [ -s "debug.keystore" ]; then
-            echo "Using existing debug.keystore"
+            echo "Using committed debug.keystore"
             cp debug.keystore "$KEYSTORE"
           else
-            echo "debug.keystore.base64 missing or empty; generating fallback debug keystore"
+            # debug.keystore.base64 was not pushed (or is empty): generate a
+            # fallback matching the standard debugConfig (storepass/keypass
+            # "android", alias "androiddebugkey").
+            echo "No stored debug keystore found; generating fallback debug keystore"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE" \
+              -storetype JKS \
               -storepass android \
               -keypass android \
               -alias androiddebugkey \
@@ -81,24 +88,42 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publish GitHub release
+      - name: Publish debug APK as GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG="debug-build-${GITHUB_RUN_NUMBER}"
-          TITLE="Daniels Music debug build ${GITHUB_RUN_NUMBER}"
+          set -euo pipefail
+          # Read the app version straight from the build script so tags stay in sync.
+          VERSION="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1 || true)"
+          VERSION="${VERSION:-unknown}"
+          TAG="v${VERSION}-debug.${GITHUB_RUN_NUMBER}"
+          TITLE="Daniels Music v${VERSION} debug build ${GITHUB_RUN_NUMBER}"
+          shopt -s nullglob
           APKS=(app/build/outputs/apk/debug/*.apk)
-          if [ ! -f "${APKS[0]}" ]; then
+          if [ ${#APKS[@]} -eq 0 ]; then
             echo "No APK found to release" >&2
             exit 1
           fi
+          # Attach with a versioned filename so the download is self-describing.
+          RELEASE_APKS=()
+          for apk in "${APKS[@]}"; do
+            if [ ${#APKS[@]} -eq 1 ]; then
+              dest="daniels-music-v${VERSION}-debug.apk"
+            else
+              dest="daniels-music-v${VERSION}-$(basename "$apk")"
+            fi
+            cp "$apk" "$dest"
+            RELEASE_APKS+=("$dest")
+          done
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${APKS[@]}" --clobber
-            gh release edit "$TAG" --title "$TITLE"
+            # Re-run of the same workflow run: refresh the existing release.
+            gh release upload "$TAG" "${RELEASE_APKS[@]}" --clobber
+            gh release edit "$TAG" --title "$TITLE" --latest
           else
-            gh release create "$TAG" "${APKS[@]}" \
+            gh release create "$TAG" "${RELEASE_APKS[@]}" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
-              --notes "Automatic debug APK build from commit ${GITHUB_SHA}."
+              --notes "Automatic debug APK build of Daniels Music v${VERSION} from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}." \
+              --latest
           fi
