@@ -76,33 +76,11 @@ jobs:
         env:
           JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
         run: |
-          set -o pipefail
           if [ -f "gradlew" ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee build.log
+            ./gradlew :app:assembleDebug --no-daemon
           else
-            gradle :app:assembleDebug --no-daemon 2>&1 | tee build.log
-          fi
-
-      - name: Show build errors
-        if: failure()
-        run: |
-          if [ -f build.log ]; then
-            python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-import re
-text = open('build.log', errors='ignore').read()
-lines = [line.strip() for line in text.splitlines() if line.startswith('e: ') or 'FAILURE: Build failed' in line or 'What went wrong' in line]
-for line in lines[-30:]:
-    print('```')
-    print(line)
-    print('```')
-PY
-            python3 - <<'PY'
-text = open('build.log', errors='ignore').read()
-for line in [l.strip() for l in text.splitlines() if l.strip().startswith('e: ')][-20:]:
-    msg = line.replace('%', '%25').replace('\n', '%0A').replace('\r', '%0D')
-    print(f'::error title=Kotlin build error::{msg}')
-PY
+            gradle :app:assembleDebug --no-daemon
           fi
 
       - name: Upload debug APK

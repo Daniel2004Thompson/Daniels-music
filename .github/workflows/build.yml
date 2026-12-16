@@ -27,7 +27,16 @@ jobs:
       - name: Build debug APK
         env:
           JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
-        run: ./gradlew assembleDebug
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            python3 -c 'import sys; [print("::error title=Build error::" + l.strip().replace("%", "%25")) for l in open("build.log", errors="ignore") if l.strip().startswith("e: ")]'
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
