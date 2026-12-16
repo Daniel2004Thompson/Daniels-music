@@ -83,7 +83,17 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var showPlaylists by rememberSaveable { mutableStateOf(false) }
     var showOnline by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
+    var showYouTube by rememberSaveable { mutableStateOf(false) }
+    var youtubeInitialQuery by rememberSaveable { mutableStateOf("") }
+    var youtubeMusicMode by rememberSaveable { mutableStateOf(false) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val openYouTube: (String, Boolean) -> Unit = { query, musicOnly ->
+        youtubeInitialQuery = query
+        youtubeMusicMode = musicOnly
+        viewModel.pausePlayback()
+        showYouTube = true
+    }
 
     val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
     val playlistSongs = if (openPlaylist == null) {
@@ -198,6 +208,13 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
+    } else if (showYouTube) {
+        BackHandler { showYouTube = false }
+        YouTubeScreen(
+            initialQuery = youtubeInitialQuery,
+            initialMusicMode = youtubeMusicMode,
+            onBack = { showYouTube = false },
+        )
     } else if (showOnline) {
         BackHandler { showOnline = false }
         OnlineScreen(
@@ -214,6 +231,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onRetry = viewModel::retryOnlineTracks,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
+            onOpenYouTube = openYouTube,
         )
     } else if (showDownloads) {
         BackHandler { showDownloads = false }
@@ -250,6 +268,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             downloadsCount = downloadedOnlineTracks.size,
             onOpenOnline = { showOnline = true },
             onOpenDownloads = { showDownloads = true },
+            onOpenYouTube = openYouTube,
             onQueryChange = viewModel::setQuery,
             onOnlineQueryChange = viewModel::setOnlineQuery,
             onOnlineTrackClick = viewModel::playOnlineTrack,

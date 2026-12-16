@@ -149,6 +149,12 @@ class PlayerConnection(
         }
     }
 
+    fun pausePlayback() {
+        withController { mediaController ->
+            if (mediaController.playWhenReady) mediaController.pause()
+        }
+    }
+
     fun seekTo(positionMs: Long) {
         val mediaController = controller ?: return
         val durationMs = resolveDuration(mediaController)

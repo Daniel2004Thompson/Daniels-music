@@ -64,6 +64,7 @@ internal fun OnlineContent(
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
     onClearSearch: () -> Unit,
+    onOpenYouTube: (String, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     when {
@@ -88,7 +89,9 @@ internal fun OnlineContent(
             message = "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Search on YouTube below or try another artist.",
             actionLabel = "Clear search",
             onAction = onClearSearch,
-            extraContent = { OnlineYouTubeLinks(query = query) },
+            extraContent = {
+                OnlineYouTubeLinks(query = query, onOpenYouTube = onOpenYouTube)
+            },
             colors = BrandColors.Lagoon,
         )
         state.tracks.isEmpty() -> OnlineMessageState(
@@ -111,6 +114,7 @@ internal fun OnlineContent(
             onTogglePlayPause = onTogglePlayPause,
             onDownload = onDownload,
             onLicenseClick = { url -> openExternalUrl(context, url) },
+            onOpenYouTube = onOpenYouTube,
         )
     }
 }
@@ -128,6 +132,7 @@ private fun OnlineTrackList(
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onLicenseClick: (String) -> Unit,
+    onOpenYouTube: (String, Boolean) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -152,6 +157,7 @@ private fun OnlineTrackList(
             item(key = "online-youtube-links") {
                 OnlineYouTubeLinks(
                     query = query,
+                    onOpenYouTube = onOpenYouTube,
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
@@ -416,15 +422,15 @@ private fun OnlineLoadingState() {
 @Composable
 private fun OnlineYouTubeLinks(
     query: String,
+    onOpenYouTube: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val trimmedQuery = query.trim()
     if (trimmedQuery.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "Not finding it here? Search on",
+            text = "Not finding it here? Search inside the app on",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -437,14 +443,14 @@ private fun OnlineYouTubeLinks(
                 label = "YouTube",
                 selected = false,
                 icon = Icons.Rounded.Public,
-                onClick = { openExternalUrl(context, youTubeSearchUrl(trimmedQuery)) },
+                onClick = { onOpenYouTube(trimmedQuery, false) },
                 modifier = Modifier.weight(1f),
             )
             PillChip(
                 label = "YouTube Music",
                 selected = false,
                 icon = Icons.Rounded.Public,
-                onClick = { openExternalUrl(context, youTubeMusicSearchUrl(trimmedQuery)) },
+                onClick = { onOpenYouTube(trimmedQuery, true) },
                 modifier = Modifier.weight(1f),
             )
         }

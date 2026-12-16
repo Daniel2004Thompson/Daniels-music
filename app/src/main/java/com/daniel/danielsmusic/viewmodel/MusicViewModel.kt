@@ -662,6 +662,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playerConnection.togglePlayPause()
     }
 
+    fun pausePlayback() {
+        playerConnection.pausePlayback()
+    }
+
     fun seekTo(positionMs: Long) {
         playerConnection.seekTo(positionMs)
     }

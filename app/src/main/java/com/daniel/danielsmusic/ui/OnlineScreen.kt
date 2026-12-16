@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -56,6 +57,7 @@ fun OnlineScreen(
     onRetry: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onOpenYouTube: (String, Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -96,6 +98,14 @@ fun OnlineScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        GlassIconButton(
+                            icon = Icons.Rounded.PlayCircle,
+                            contentDescription = "Search YouTube in app",
+                            onClick = { onOpenYouTube(query, false) },
+                        )
+
+                        Spacer(Modifier.width(6.dp))
 
                         GlassIconButton(
                             icon = Icons.Rounded.Refresh,
@@ -186,6 +196,7 @@ fun OnlineScreen(
                     onDownload = onDownload,
                     onRetry = onRetry,
                     onClearSearch = { onQueryChange("") },
+                    onOpenYouTube = onOpenYouTube,
                 )
             }
         }
