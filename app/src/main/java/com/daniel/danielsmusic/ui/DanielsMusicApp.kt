@@ -22,6 +22,14 @@ import com.daniel.danielsmusic.viewmodel.MusicViewModel
 fun DanielsMusicApp(viewModel: MusicViewModel) {
     val hasPermission by viewModel.hasPermission.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val allSongs by viewModel.allSongs.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val sortMode by viewModel.sortMode.collectAsStateWithLifecycle()
+    val libraryFilter by viewModel.libraryFilter.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val dynamicColor by viewModel.dynamicColor.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -36,6 +44,17 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
 
     var autoRequested by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showPlaylists by rememberSaveable { mutableStateOf(false) }
+    var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
+    val playlistSongs = if (openPlaylist == null) {
+        emptyList()
+    } else {
+        val songsById = allSongs.associateBy { song -> song.id }
+        openPlaylist.songIds.mapNotNull { songId -> songsById[songId] }
+    }
 
     // Ask for audio access automatically on the first launch. If it is denied, the
     // permission screen stays visible with buttons to try again or open app settings.
@@ -49,6 +68,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     LaunchedEffect(playerState.hasCurrentSong) {
         if (!playerState.hasCurrentSong) {
             showNowPlaying = false
+            showQueue = false
         }
     }
 
@@ -60,27 +80,110 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         return
     }
 
-    if (showNowPlaying && playerState.hasCurrentSong) {
-        BackHandler {
-            showNowPlaying = false
-        }
+    if (showQueue) {
+        BackHandler { showQueue = false }
+        QueueScreen(
+            state = playerState,
+            onBack = { showQueue = false },
+            onJumpToIndex = viewModel::jumpToQueueItem,
+            onRemoveItem = viewModel::removeQueueItem,
+            onMoveItem = viewModel::moveQueueItem,
+            onTogglePlayPause = viewModel::togglePlayPause,
+        )
+    } else if (showNowPlaying && playerState.hasCurrentSong) {
+        BackHandler { showNowPlaying = false }
         NowPlayingScreen(
             state = playerState,
+            isFavorite = playerState.currentSongId?.let { it in favoriteIds } == true,
             onBack = { showNowPlaying = false },
+            onOpenQueue = { showQueue = true },
+            onToggleFavorite = {
+                playerState.currentSongId?.let(viewModel::toggleFavorite)
+            },
             onTogglePlayPause = viewModel::togglePlayPause,
             onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onSeek = viewModel::seekTo,
             onToggleShuffle = viewModel::toggleShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,
+            onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
+            onSetSleepTimer = viewModel::setSleepTimer,
+        )
+    } else if (openPlaylist != null) {
+        BackHandler { openPlaylistId = null }
+        PlaylistDetailScreen(
+            playlist = openPlaylist,
+            songs = playlistSongs,
+            playerState = playerState,
+            onBack = { openPlaylistId = null },
+            onPlayAll = { viewModel.playPlaylist(openPlaylist.id) },
+            onPlayShuffled = { viewModel.playPlaylistShuffled(openPlaylist.id) },
+            onSongClick = { song -> viewModel.playPlaylist(openPlaylist.id, song.id) },
+            onRemoveSong = { songId ->
+                viewModel.removeSongFromPlaylist(openPlaylist.id, songId)
+            },
+            onRename = { name -> viewModel.renamePlaylist(openPlaylist.id, name) },
+            onDelete = {
+                viewModel.deletePlaylist(openPlaylist.id)
+                openPlaylistId = null
+            },
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
+        )
+    } else if (showPlaylists) {
+        BackHandler {
+            showPlaylists = false
+            openPlaylistId = null
+        }
+        PlaylistsScreen(
+            playlists = playlists,
+            playerState = playerState,
+            onBack = {
+                showPlaylists = false
+                openPlaylistId = null
+            },
+            onOpenPlaylist = { playlistId -> openPlaylistId = playlistId },
+            onCreatePlaylist = { name ->
+                viewModel.createPlaylist(name)
+                Unit
+            },
+            onRenamePlaylist = viewModel::renamePlaylist,
+            onDeletePlaylist = viewModel::deletePlaylist,
+            onPlayPlaylist = { playlistId -> viewModel.playPlaylist(playlistId) },
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
         )
     } else {
         LibraryScreen(
             songs = songs,
+            query = query,
+            sortMode = sortMode,
+            libraryFilter = libraryFilter,
+            favoriteIds = favoriteIds,
+            playlists = playlists,
+            themeMode = themeMode,
+            dynamicColor = dynamicColor,
             isLoading = isLoading,
             errorMessage = errorMessage,
             playerState = playerState,
+            onQueryChange = viewModel::setQuery,
+            onSortModeChange = viewModel::setSortMode,
+            onFilterChange = viewModel::setLibraryFilter,
+            onThemeModeChange = viewModel::setThemeMode,
+            onDynamicColorChange = viewModel::setDynamicColor,
             onSongClick = viewModel::playSong,
+            onPlayAllShuffled = viewModel::playAllShuffled,
+            onToggleFavorite = viewModel::toggleFavorite,
+            onPlayNext = viewModel::playNext,
+            onAddToQueue = viewModel::addToQueue,
+            onAddToPlaylist = viewModel::addSongToPlaylist,
+            onCreatePlaylistWithSong = { name, songId ->
+                viewModel.createPlaylist(name, songId)
+                Unit
+            },
+            onOpenPlaylists = { showPlaylists = true },
             onRetry = viewModel::loadSongs,
             onTogglePlayPause = viewModel::togglePlayPause,
             onNext = viewModel::skipNext,

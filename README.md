@@ -1,16 +1,28 @@
 # Daniels Music
 
+<img src="docs/icon.png" width="112" alt="Daniels Music app icon" align="right" />
+
 A native Android music player built with Kotlin and Jetpack Compose.
 
 ## Features
 
-- **Local library** — lists songs from the device's MediaStore with title, artist, duration, and album art.
-- **Playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, shuffle, and repeat (off / all / one).
+- **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
+- **Search & discovery** — instant search across titles, artists, and albums; sort by title, artist, album, duration, or recently added.
+- **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
+- **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, shuffle (including shuffle all), and repeat (off / all / one).
+- **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
+- **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
+- **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
+- **Sharing** — send any song to another app with a single tap.
+- **Playback speed** — 0.5x to 2x adjustable from the Now Playing screen.
+- **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.
 - **Background playback** — Media3 `MediaSessionService` keeps music playing with notification and lock screen controls, plus embedded artwork.
-- **Now Playing screen** — large album art, song details, seek bar, and full playback controls.
-- **Mini player** — stays docked at the bottom of the library while a song is loaded.
+- **Now Playing screen** — blurred artwork backdrop, swipe left/right to change tracks, favorite toggle, queue access, and full playback controls.
+- **Mini player** — docked progress bar and controls at the bottom of the library.
+- **Themes** — system / dark / light modes plus Material You dynamic color on Android 12+.
+- **Professional app icon** — gradient adaptive icon with safe-zone artwork, legacy PNG fallbacks, Android 13 themed/monochrome icon, and a branded splash screen on Android 12+.
 - **Permissions** — asks for audio access at runtime with a friendly explanation screen and a shortcut to app settings if access is denied.
-- **Design** — dark Material 3 theme, edge-to-edge layout.
+- **Persistence** — favorites, playlists, sort/filter choices, theme, dynamic color, and playback speed are saved on device.
 
 ## Tech stack
 
@@ -33,8 +45,10 @@ app/src/main/java/com/daniel/danielsmusic/
 ├── MainActivity.kt              # Edge-to-edge Compose host activity
 ├── data/
 │   ├── Song.kt                  # Song model
+│   ├── Playlist.kt              # Playlist model
 │   ├── PermissionUtils.kt       # Audio permission helpers (API-level aware)
 │   ├── MusicRepository.kt       # MediaStore song query
+│   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   └── ArtworkLoader.kt         # Embedded album art loading and cache
 ├── player/
 │   ├── PlaybackService.kt       # MediaSessionService + ExoPlayer
@@ -43,16 +57,26 @@ app/src/main/java/com/daniel/danielsmusic/
 │   └── ArtworkBitmapLoader.kt   # Media3 BitmapLoader for notifications/lock screen
 ├── ui/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
-│   ├── LibraryScreen.kt         # Song list, loading/empty/error states
-│   ├── NowPlayingScreen.kt      # Full player screen
-│   ├── MiniPlayer.kt            # Bottom mini player
+│   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
+│   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
+│   ├── QueueScreen.kt           # Up Next queue with reorder/remove
+│   ├── PlaylistsScreen.kt       # Playlist list, create/rename/delete
+│   ├── PlaylistDetailScreen.kt  # Playlist songs and playback actions
+│   ├── MiniPlayer.kt            # Bottom mini player with progress
 │   ├── PermissionScreen.kt      # Permission denial / explanation screen
 │   ├── AlbumArt.kt              # Album art composable
 │   ├── Format.kt                # Duration formatting
-│   └── Theme.kt                 # Dark Material 3 theme
+│   └── Theme.kt                 # Dark/light Material 3 + dynamic color
 └── viewmodel/
     └── MusicViewModel.kt        # Library and playback state
 ```
+
+## App icon
+
+The launcher icon is a custom gradient adaptive icon with a safe-zone music mark, Android 13
+themed/monochrome support, legacy PNG fallbacks for Android 7–7.1, and a branded Android 12+
+splash screen. Editable artwork is in [`docs/icon.svg`](docs/icon.svg), and the Android vector
+layers live in `app/src/main/res/drawable/ic_launcher_*.xml`.
 
 ## Building the APK
 

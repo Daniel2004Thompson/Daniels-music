@@ -2,6 +2,7 @@ package com.daniel.danielsmusic.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -20,18 +21,25 @@ import kotlinx.coroutines.flow.update
  * Connects the UI layer to [PlaybackService] through a Media3 [MediaController] and exposes
  * playback state as a [StateFlow].
  */
-class PlayerConnection(context: Context) {
+class PlayerConnection(
+    context: Context,
+    initialSpeed: Float = 1f,
+) {
 
     private val appContext = context.applicationContext
     private val mainExecutor = ContextCompat.getMainExecutor(appContext)
 
-    private val _state = MutableStateFlow(PlayerUiState())
+    private val _state = MutableStateFlow(PlayerUiState(playbackSpeed = initialSpeed))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var pendingAction: ((MediaController) -> Unit)? = null
     private var released = false
+
+    private var playbackSpeed: Float = initialSpeed.coerceIn(0.5f, 2f)
+    private var sleepTimerEndsAtElapsedMs: Long? = null
+    private var currentVolume: Float = 1f
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -60,6 +68,8 @@ class PlayerConnection(context: Context) {
                     connectedController.addListener(playerListener)
                     _state.update { it.copy(connected = true) }
 
+                    connectedController.setPlaybackSpeed(playbackSpeed)
+
                     val action = pendingAction
                     pendingAction = null
                     if (action != null) {
@@ -74,14 +84,18 @@ class PlayerConnection(context: Context) {
         )
     }
 
-    fun play(songs: List<Song>, selectedSong: Song) {
+    fun play(songs: List<Song>, selectedSong: Song, shuffle: Boolean? = null) {
         if (songs.isEmpty()) return
 
         val startIndex = songs.indexOfFirst { it.id == selectedSong.id }.coerceAtLeast(0)
         val mediaItems = songs.map(::toMediaItem)
 
         withController { mediaController ->
+            if (shuffle != null) {
+                mediaController.setShuffleModeEnabled(shuffle)
+            }
             mediaController.setMediaItems(mediaItems, startIndex, 0L)
+            mediaController.setPlaybackSpeed(playbackSpeed)
             mediaController.prepare()
             mediaController.play()
         }
@@ -135,15 +149,122 @@ class PlayerConnection(context: Context) {
         }
     }
 
+    fun setPlaybackSpeed(speed: Float) {
+        playbackSpeed = speed.coerceIn(0.5f, 2f)
+        _state.update { it.copy(playbackSpeed = playbackSpeed) }
+        controller?.let { mediaController ->
+            mediaController.setPlaybackSpeed(playbackSpeed)
+            updateState(mediaController)
+        }
+    }
+
+    fun playNext(song: Song) {
+        withController { mediaController ->
+            val item = toMediaItem(song)
+            if (mediaController.mediaItemCount == 0) {
+                mediaController.setMediaItem(item)
+                mediaController.prepare()
+                mediaController.play()
+            } else {
+                val insertIndex = (mediaController.currentMediaItemIndex + 1)
+                    .coerceIn(0, mediaController.mediaItemCount)
+                mediaController.addMediaItem(insertIndex, item)
+            }
+        }
+    }
+
+    fun addToQueue(song: Song) {
+        withController { mediaController ->
+            val item = toMediaItem(song)
+            if (mediaController.mediaItemCount == 0) {
+                mediaController.setMediaItem(item)
+                mediaController.prepare()
+                mediaController.play()
+            } else {
+                mediaController.addMediaItem(item)
+            }
+        }
+    }
+
+    fun jumpToQueueItem(index: Int) {
+        withController { mediaController ->
+            if (index in 0 until mediaController.mediaItemCount) {
+                mediaController.seekTo(index, 0L)
+                mediaController.play()
+            }
+        }
+    }
+
+    fun removeQueueItem(index: Int) {
+        withController { mediaController ->
+            if (index in 0 until mediaController.mediaItemCount &&
+                mediaController.mediaItemCount > 1
+            ) {
+                mediaController.removeMediaItem(index)
+            }
+        }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        withController { mediaController ->
+            if (fromIndex in 0 until mediaController.mediaItemCount &&
+                toIndex in 0 until mediaController.mediaItemCount &&
+                fromIndex != toIndex
+            ) {
+                mediaController.moveMediaItem(fromIndex, toIndex)
+            }
+        }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimerEndsAtElapsedMs = if (minutes != null && minutes > 0) {
+            SystemClock.elapsedRealtime() + minutes * 60_000L
+        } else {
+            null
+        }
+        currentVolume = 1f
+        controller?.setVolume(1f)
+        controller?.let { updateState(it) } ?: _state.update {
+            it.copy(sleepTimerRemainingMs = sleepTimerEndsAtElapsedMs?.let { end ->
+                (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            })
+        }
+    }
+
     /** Called periodically while the UI is alive to keep the seek bar advancing. */
     fun refreshProgress() {
         val mediaController = controller ?: return
-        updateState(mediaController)
+        val timerEnd = sleepTimerEndsAtElapsedMs
+        if (timerEnd != null) {
+            val remainingMs = timerEnd - SystemClock.elapsedRealtime()
+            if (remainingMs <= 0L) {
+                sleepTimerEndsAtElapsedMs = null
+                mediaController.pause()
+                currentVolume = 1f
+                mediaController.setVolume(1f)
+            } else {
+                val fadeWindowMs = 10_000L
+                val targetVolume = if (remainingMs < fadeWindowMs) {
+                    (remainingMs.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+                if (targetVolume != currentVolume) {
+                    currentVolume = targetVolume
+                    mediaController.setVolume(targetVolume)
+                }
+            }
+        } else if (currentVolume != 1f) {
+            currentVolume = 1f
+            mediaController.setVolume(1f)
+        }
+        updateState(mediaController, rebuildQueue = false)
     }
 
     fun release() {
         released = true
         pendingAction = null
+        controller?.setVolume(1f)
         controller?.removeListener(playerListener)
         controller = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
@@ -170,13 +291,14 @@ class PlayerConnection(context: Context) {
                 MediaMetadata.Builder()
                     .setTitle(song.title)
                     .setArtist(song.artist)
+                    .setAlbumTitle(song.album)
                     .setDurationMs(song.durationMs)
                     .setArtworkUri(song.uri)
                     .build(),
             )
             .build()
 
-    private fun updateState(player: Player) {
+    private fun updateState(player: Player, rebuildQueue: Boolean = true) {
         val currentItem = player.currentMediaItem
         val metadata = currentItem?.mediaMetadata
         val durationMs = resolveDuration(player)
@@ -191,6 +313,27 @@ class PlayerConnection(context: Context) {
             playbackState != Player.STATE_IDLE &&
             playbackState != Player.STATE_ENDED
 
+        val queue = if (rebuildQueue) {
+            buildList {
+                for (index in 0 until player.mediaItemCount) {
+                    val item = player.getMediaItemAt(index)
+                    val itemMetadata = item.mediaMetadata
+                    add(
+                        QueueItem(
+                            mediaId = item.mediaId,
+                            title = itemMetadata.title?.toString().orEmpty()
+                                .ifBlank { "Unknown title" },
+                            artist = itemMetadata.artist?.toString().orEmpty()
+                                .ifBlank { "Unknown artist" },
+                            durationMs = itemMetadata.durationMs.takeIf { it > 0L } ?: 0L,
+                        ),
+                    )
+                }
+            }
+        } else {
+            _state.value.queue
+        }
+
         _state.value = PlayerUiState(
             connected = true,
             isPlaying = playbackActive,
@@ -198,6 +341,7 @@ class PlayerConnection(context: Context) {
             currentSongId = currentItem?.mediaId?.toLongOrNull(),
             title = metadata?.title?.toString().orEmpty(),
             artist = metadata?.artist?.toString().orEmpty(),
+            album = metadata?.albumTitle?.toString().orEmpty(),
             artworkUri = metadata?.artworkUri,
             positionMs = positionMs,
             durationMs = durationMs,
@@ -205,6 +349,12 @@ class PlayerConnection(context: Context) {
             repeatMode = player.repeatMode,
             hasNext = player.hasNextMediaItem(),
             hasPrevious = player.hasPreviousMediaItem(),
+            playbackSpeed = playbackSpeed,
+            queue = queue,
+            currentQueueIndex = player.currentMediaItemIndex,
+            sleepTimerRemainingMs = sleepTimerEndsAtElapsedMs?.let { end ->
+                (end - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            },
         )
     }
 

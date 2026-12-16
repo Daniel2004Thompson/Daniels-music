@@ -1,3 +1,4 @@
 <resources>
     <color name="app_background">#FF0F0D13</color>
+    <color name="splash_icon_background">#FF5B21B6</color>
 </resources>
