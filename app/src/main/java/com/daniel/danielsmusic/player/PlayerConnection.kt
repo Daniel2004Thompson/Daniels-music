@@ -325,7 +325,7 @@ class PlayerConnection(
                                 .ifBlank { "Unknown title" },
                             artist = itemMetadata.artist?.toString().orEmpty()
                                 .ifBlank { "Unknown artist" },
-                            durationMs = itemMetadata.durationMs.takeIf { it > 0L } ?: 0L,
+                            durationMs = itemMetadata.durationMs?.takeIf { it > 0L } ?: 0L,
                         ),
                     )
                 }
