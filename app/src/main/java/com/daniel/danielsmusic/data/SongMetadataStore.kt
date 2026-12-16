@@ -100,29 +100,29 @@ class SongMetadataStore(context: Context) {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val id = item.optString("id").trim()
-                    if (id.isEmpty()) continue
-                    val track = OnlineTrack(
-                        id = id,
-                        name = item.optString("name").trim().ifEmpty { "Unknown title" },
-                        artistName = item.optString("artistName").trim()
-                            .ifEmpty { "Unknown artist" },
-                        albumName = item.optString("albumName").trim().ifEmpty { "Single" },
-                        durationMs = item.optLong("durationMs", 0L).coerceAtLeast(0L),
-                        audioUrl = item.optString("audioUrl").trim(),
-                        downloadUrl = item.nullableString("downloadUrl"),
-                        licenseCcurl = item.nullableString("licenseCcurl"),
-                        imageUrl = item.nullableString("imageUrl"),
-                        localUri = item.nullableString("localUri"),
-                    )
-                    if (none { existing -> existing.id == track.id }) {
-                        add(track)
-                    }
+            val tracks = ArrayList<OnlineTrack>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optString("id").trim()
+                if (id.isEmpty()) continue
+                val track = OnlineTrack(
+                    id = id,
+                    name = item.optString("name").trim().ifEmpty { "Unknown title" },
+                    artistName = item.optString("artistName").trim()
+                        .ifEmpty { "Unknown artist" },
+                    albumName = item.optString("albumName").trim().ifEmpty { "Single" },
+                    durationMs = item.optLong("durationMs", 0L).coerceAtLeast(0L),
+                    audioUrl = item.optString("audioUrl").trim(),
+                    downloadUrl = item.nullableString("downloadUrl"),
+                    licenseCcurl = item.nullableString("licenseCcurl"),
+                    imageUrl = item.nullableString("imageUrl"),
+                    localUri = item.nullableString("localUri"),
+                )
+                if (tracks.none { existing -> existing.id == track.id }) {
+                    tracks.add(track)
                 }
             }
+            tracks
         }.getOrDefault(emptyList())
     }
 
