@@ -116,6 +116,9 @@ class AudiusRepository {
             if (!item.optBoolean("is_available", true)) continue
             if (!item.optBoolean("is_streamable", true)) continue
             if (item.optBoolean("is_stream_gated", false)) continue
+            if (item.optBoolean("is_delete", false)) continue
+            if (item.optBoolean("is_unlisted", false)) continue
+            if (item.optBoolean("is_scheduled_release", false)) continue
 
             val user = item.optJSONObject("user")
             val artistName = user?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }

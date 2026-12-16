@@ -72,8 +72,8 @@ internal fun OnlineContent(
     when {
         state.clientIdMissing -> OnlineMessageState(
             icon = Icons.Rounded.MusicOff,
-            title = "Online music unavailable",
-            message = "This build doesn't include a Jamendo client ID. Set JAMENDO_CLIENT_ID when building to stream and download music.",
+            title = "Jamendo unavailable",
+            message = "This build doesn't include a Jamendo client ID. You can still use Audius in Stream Online, or set JAMENDO_CLIENT_ID when building.",
             colors = BrandColors.Sunset,
         )
         state.isLoading -> OnlineLoadingState()
