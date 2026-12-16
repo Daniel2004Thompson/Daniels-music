@@ -15,6 +15,7 @@ enum class SortMode(val label: String) {
 enum class LibraryFilter(val label: String) {
     ALL("All songs"),
     FAVORITES("Favorites"),
+    ONLINE("Online"),
 }
 
 enum class ThemeMode(val label: String) {

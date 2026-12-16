@@ -22,6 +22,8 @@ data class PlayerUiState(
     val artist: String = "",
     val album: String = "",
     val artworkUri: Uri? = null,
+    val licenseName: String = "",
+    val licenseUrl: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,

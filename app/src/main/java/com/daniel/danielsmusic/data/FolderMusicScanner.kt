@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
-import java.security.MessageDigest
 
 data class FolderScanResult(
     val songs: List<Song>,
@@ -148,7 +147,7 @@ class FolderMusicScanner(private val context: Context) {
                 ?: 0L
 
             Song(
-                id = folderSongId(documentUri.toString()),
+                id = stableNegativeId(documentUri.toString()),
                 title = title,
                 artist = artist,
                 album = album,
@@ -194,17 +193,6 @@ class FolderMusicScanner(private val context: Context) {
             "wav" -> "audio/wav"
             "flac" -> "audio/flac"
             else -> null
-        }
-
-        fun folderSongId(uriString: String): Long {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(uriString.toByteArray(Charsets.UTF_8))
-            var value = 0L
-            for (index in 0 until 8) {
-                value = (value shl 8) or (digest[index].toLong() and 0xFF)
-            }
-            val positive = value and Long.MAX_VALUE
-            return -(if (positive == 0L) 1L else positive)
         }
     }
 }

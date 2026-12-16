@@ -73,6 +73,8 @@ jobs:
           gradle-version: '8.13'
 
       - name: Build debug APK
+        env:
+          JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
         run: |
           if [ -f "gradlew" ]; then
             chmod +x gradlew

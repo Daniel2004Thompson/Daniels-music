@@ -1,0 +1,63 @@
+package com.daniel.danielsmusic.data
+
+import android.net.Uri
+
+data class OnlineTrack(
+    val id: String,
+    val name: String,
+    val artistName: String,
+    val albumName: String,
+    val durationMs: Long,
+    val audioUrl: String,
+    val downloadUrl: String?,
+    val licenseCcurl: String?,
+    val imageUrl: String?,
+) {
+    val licenseLabel: String
+        get() = creativeCommonsLabel(licenseCcurl)
+
+    fun toSong(): Song = Song(
+        id = onlineSongId(id),
+        title = name,
+        artist = artistName,
+        album = albumName,
+        durationMs = durationMs,
+        uri = Uri.parse(audioUrl),
+        mimeType = "audio/mpeg",
+        licenseName = licenseLabel,
+        licenseUrl = licenseCcurl,
+        artworkUri = imageUrl?.let(Uri::parse),
+    )
+}
+
+data class OnlineUiState(
+    val tracks: List<OnlineTrack> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val clientIdMissing: Boolean = false,
+    val hasLoaded: Boolean = false,
+)
+
+fun onlineSongId(trackId: String): Long = stableNegativeId("jamendo:$trackId")
+
+private fun creativeCommonsLabel(licenseUrl: String?): String {
+    if (licenseUrl.isNullOrBlank()) return "Creative Commons"
+    val path = licenseUrl
+        .substringAfter("/licenses/", missingDelimiterValue = "")
+        .trim('/')
+    if (path.isBlank()) return "Creative Commons"
+    val parts = path.split('/').filter { it.isNotBlank() }
+    val licenseType = parts.getOrNull(0)?.uppercase()
+    val version = parts.getOrNull(1)
+    return buildString {
+        append("CC")
+        if (!licenseType.isNullOrBlank()) {
+            append(' ')
+            append(licenseType)
+        }
+        if (!version.isNullOrBlank()) {
+            append(' ')
+            append(version)
+        }
+    }
+}

@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Loads and caches album art for a song's MediaStore content URI.
@@ -34,12 +36,40 @@ object ArtworkLoader {
     fun load(context: Context, uri: Uri): Bitmap? {
         memoryCache.get(uri)?.let { return it }
 
-        val bitmap = loadFromThumbnail(context, uri)
-            ?: loadFromMetadata(context, uri)
-            ?: return null
+        val bitmap = when (uri.scheme?.lowercase()) {
+            "https" -> loadFromNetwork(uri)
+            "http" -> null
+            else -> loadFromThumbnail(context, uri) ?: loadFromMetadata(context, uri)
+        } ?: return null
 
         memoryCache.put(uri, bitmap)
         return bitmap
+    }
+
+    private fun loadFromNetwork(uri: Uri): Bitmap? {
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val connection = try {
+            URL(uri.toString()).openConnection() as? HttpURLConnection
+        } catch (e: Exception) {
+            null
+        } ?: return null
+
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("Accept", "image/*")
+            if (connection.responseCode !in 200..299) return null
+            connection.inputStream.use { stream ->
+                val bitmap = BitmapFactory.decodeStream(stream) ?: return null
+                bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: bitmap
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun loadFromThumbnail(context: Context, uri: Uri): Bitmap? {

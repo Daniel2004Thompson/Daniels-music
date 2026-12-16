@@ -12,4 +12,7 @@ data class Song(
     val trackNumber: Int = 0,
     val dateAddedSeconds: Long = 0L,
     val mimeType: String? = null,
+    val licenseName: String? = null,
+    val licenseUrl: String? = null,
+    val artworkUri: Uri? = null,
 )

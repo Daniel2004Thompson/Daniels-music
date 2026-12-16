@@ -37,6 +37,10 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
+    val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
+    val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
+    val onlineDownloadProgress by viewModel.onlineDownloadProgress.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -44,6 +48,18 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onPermissionResult(granted)
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.onStoragePermissionResult(granted)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.permissionRequests.collect { permission ->
+            storagePermissionLauncher.launch(permission)
+        }
     }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
@@ -186,7 +202,15 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             isLoading = isLoading,
             errorMessage = errorMessage,
             playerState = playerState,
+            onlineState = onlineState,
+            onlineQuery = onlineQuery,
+            downloadedOnlineIds = downloadedOnlineIds,
+            onlineDownloadProgress = onlineDownloadProgress,
             onQueryChange = viewModel::setQuery,
+            onOnlineQueryChange = viewModel::setOnlineQuery,
+            onOnlineTrackClick = viewModel::playOnlineTrack,
+            onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
+            onRetryOnline = viewModel::retryOnlineTracks,
             onSortModeChange = viewModel::setSortMode,
             onFilterChange = viewModel::setLibraryFilter,
             onThemeModeChange = viewModel::setThemeMode,

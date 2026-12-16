@@ -29,6 +29,11 @@ class SongMetadataStore(context: Context) {
             parseNames(preferences[KEY_CUSTOM_NAMES])
         }
 
+    val downloadedOnlineTrackIds: Flow<Set<String>> =
+        appContext.songMetadataDataStore.data.map { preferences ->
+            parseList(preferences[KEY_DOWNLOADED_ONLINE_TRACKS]).toSet()
+        }
+
     suspend fun loadFolderUris(): List<String> =
         parseList(appContext.songMetadataDataStore.data.first()[KEY_FOLDER_URIS])
 
@@ -39,6 +44,17 @@ class SongMetadataStore(context: Context) {
             val current = parseList(preferences[KEY_FOLDER_URIS])
             if (trimmed !in current) {
                 preferences[KEY_FOLDER_URIS] = encodeList(current + trimmed)
+            }
+        }
+    }
+
+    suspend fun markOnlineTrackDownloaded(trackId: String) {
+        val trimmed = trackId.trim()
+        if (trimmed.isEmpty()) return
+        appContext.songMetadataDataStore.edit { preferences ->
+            val current = parseList(preferences[KEY_DOWNLOADED_ONLINE_TRACKS])
+            if (trimmed !in current) {
+                preferences[KEY_DOWNLOADED_ONLINE_TRACKS] = encodeList(current + trimmed)
             }
         }
     }
@@ -108,5 +124,6 @@ class SongMetadataStore(context: Context) {
     private companion object {
         val KEY_CUSTOM_NAMES = stringPreferencesKey("custom_song_names")
         val KEY_FOLDER_URIS = stringPreferencesKey("music_folder_uris")
+        val KEY_DOWNLOADED_ONLINE_TRACKS = stringPreferencesKey("downloaded_online_tracks")
     }
 }

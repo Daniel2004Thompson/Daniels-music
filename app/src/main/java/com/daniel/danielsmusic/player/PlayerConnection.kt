@@ -2,6 +2,7 @@ package com.daniel.danielsmusic.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -55,6 +56,14 @@ class PlayerConnection(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val networkError = error.errorCode ==
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+            if (networkError) {
+                _messages.tryEmit(NO_INTERNET_MESSAGE)
+                controller?.pause()
+                return
+            }
             _messages.tryEmit(PLAYBACK_ERROR_MESSAGE)
             val mediaController = controller ?: return
             if (mediaController.hasNextMediaItem()) {
@@ -304,8 +313,12 @@ class PlayerConnection(
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
-    private fun toMediaItem(song: Song): MediaItem =
-        MediaItem.Builder()
+    private fun toMediaItem(song: Song): MediaItem {
+        val extras = Bundle().apply {
+            song.licenseName?.let { putString(EXTRA_LICENSE_NAME, it) }
+            song.licenseUrl?.let { putString(EXTRA_LICENSE_URL, it) }
+        }
+        return MediaItem.Builder()
             .setMediaId(song.id.toString())
             .setUri(song.uri)
             .setMimeType(song.mimeType)
@@ -315,14 +328,17 @@ class PlayerConnection(
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
                     .setDurationMs(song.durationMs)
-                    .setArtworkUri(song.uri)
+                    .setArtworkUri(song.artworkUri ?: song.uri)
+                    .setExtras(extras)
                     .build(),
             )
             .build()
+    }
 
     private fun updateState(player: Player, rebuildQueue: Boolean = true) {
         val currentItem = player.currentMediaItem
         val metadata = currentItem?.mediaMetadata
+        val extras = metadata?.extras
         val durationMs = resolveDuration(player)
         val rawPosition = player.currentPosition.coerceAtLeast(0L)
         val positionMs = if (durationMs > 0L) {
@@ -365,6 +381,8 @@ class PlayerConnection(
             artist = metadata?.artist?.toString().orEmpty(),
             album = metadata?.albumTitle?.toString().orEmpty(),
             artworkUri = metadata?.artworkUri,
+            licenseName = extras?.getString(EXTRA_LICENSE_NAME).orEmpty(),
+            licenseUrl = extras?.getString(EXTRA_LICENSE_URL),
             positionMs = positionMs,
             durationMs = durationMs,
             shuffleEnabled = player.shuffleModeEnabled,
@@ -390,5 +408,9 @@ class PlayerConnection(
 
     private companion object {
         const val PLAYBACK_ERROR_MESSAGE = "Can't play this file"
+        const val NO_INTERNET_MESSAGE =
+            "No internet connection. Check your connection and try again."
+        const val EXTRA_LICENSE_NAME = "com.daniel.danielsmusic.LICENSE_NAME"
+        const val EXTRA_LICENSE_URL = "com.daniel.danielsmusic.LICENSE_URL"
     }
 }

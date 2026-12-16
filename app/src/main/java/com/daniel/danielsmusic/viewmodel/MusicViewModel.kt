@@ -5,19 +5,29 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.daniel.danielsmusic.BuildConfig
 import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
+import com.daniel.danielsmusic.data.JamendoRepository
 import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
 import com.daniel.danielsmusic.data.MusicRepository
+import com.daniel.danielsmusic.data.NoInternetException
+import com.daniel.danielsmusic.data.OnlineTrack
+import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.Playlist
 import com.daniel.danielsmusic.data.Song
 import com.daniel.danielsmusic.data.SongMetadataStore
 import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
+import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
 import com.daniel.danielsmusic.data.hasAudioPermission
+import com.daniel.danielsmusic.data.legacyWritePermission
+import com.daniel.danielsmusic.data.needsLegacyWritePermission
+import com.daniel.danielsmusic.data.onlineSongId
 import com.daniel.danielsmusic.player.PlayerConnection
 import com.daniel.danielsmusic.player.PlayerUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,6 +53,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = LibraryPreferences(application.applicationContext)
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
+    private val jamendoRepository = JamendoRepository(BuildConfig.JAMENDO_CLIENT_ID)
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -97,6 +108,24 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private val _onlineState = MutableStateFlow(
+        OnlineUiState(clientIdMissing = !jamendoRepository.hasClientId),
+    )
+    val onlineState: StateFlow<OnlineUiState> = _onlineState.asStateFlow()
+
+    private val _onlineQuery = MutableStateFlow("")
+    val onlineQuery: StateFlow<String> = _onlineQuery.asStateFlow()
+
+    private val _downloadedOnlineIds = MutableStateFlow<Set<String>>(emptySet())
+    val downloadedOnlineIds: StateFlow<Set<String>> = _downloadedOnlineIds.asStateFlow()
+
+    private val _onlineDownloadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val onlineDownloadProgress: StateFlow<Map<String, Float>> =
+        _onlineDownloadProgress.asStateFlow()
+
+    private val _permissionRequests = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val permissionRequests: SharedFlow<String> = _permissionRequests.asSharedFlow()
+
     val songs: StateFlow<List<Song>> = combine(
         allSongs,
         _query,
@@ -143,6 +172,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val playerState: StateFlow<PlayerUiState> = playerConnection.state
 
     private var loadJob: Job? = null
+    private var onlineLoadJob: Job? = null
+    private var onlineSearchJob: Job? = null
+    private var pendingDownloadTrack: OnlineTrack? = null
 
     init {
         viewModelScope.launch {
@@ -151,10 +183,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 .collect { names -> _customNames.value = names }
         }
         viewModelScope.launch {
+            metadataStore.downloadedOnlineTrackIds
+                .catch { emit(emptySet<String>()) }
+                .collect { ids -> _downloadedOnlineIds.value = ids }
+        }
+        viewModelScope.launch {
             playerConnection.messages.collect { message -> _messages.emit(message) }
         }
         if (_hasPermission.value) {
             loadSongs()
+            if (_libraryFilter.value == LibraryFilter.ONLINE) {
+                ensureOnlineLoaded()
+            }
         }
         viewModelScope.launch {
             while (isActive) {
@@ -174,6 +214,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
         if (granted) {
             loadSongs()
+            if (_libraryFilter.value == LibraryFilter.ONLINE) {
+                ensureOnlineLoaded()
+            }
         } else {
             clearLibrary()
         }
@@ -184,6 +227,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _hasPermission.value = granted
         if (granted) {
             loadSongs()
+            if (_libraryFilter.value == LibraryFilter.ONLINE) {
+                ensureOnlineLoaded()
+            }
         } else {
             clearLibrary()
         }
@@ -266,6 +312,168 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun setLibraryFilter(filter: LibraryFilter) {
         _libraryFilter.value = filter
         preferences.saveLibraryFilter(filter)
+        if (filter == LibraryFilter.ONLINE) {
+            ensureOnlineLoaded()
+        }
+    }
+
+    fun setOnlineQuery(value: String) {
+        _onlineQuery.value = value
+        if (_libraryFilter.value != LibraryFilter.ONLINE) return
+        if (!jamendoRepository.hasClientId) return
+        onlineSearchJob?.cancel()
+        onlineSearchJob = viewModelScope.launch {
+            delay(400L)
+            loadOnlineTracks(value)
+        }
+    }
+
+    fun retryOnlineTracks() {
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
+    fun playOnlineTrack(track: OnlineTrack) {
+        val currentTracks = _onlineState.value.tracks
+        val tracks = if (currentTracks.any { it.id == track.id }) {
+            currentTracks
+        } else {
+            listOf(track)
+        }
+        val queue = tracks.map { onlineTrack -> onlineTrack.toSong() }
+        val selectedId = onlineSongId(track.id)
+        val selected = queue.firstOrNull { song -> song.id == selectedId } ?: queue.first()
+        playerConnection.play(queue, selected)
+    }
+
+    fun downloadOnlineTrack(track: OnlineTrack) {
+        if (track.id in _downloadedOnlineIds.value) return
+        if (_onlineDownloadProgress.value.containsKey(track.id)) return
+        val downloadUrl = track.downloadUrl
+        if (downloadUrl.isNullOrBlank()) {
+            _messages.tryEmit("Download isn't available for this track")
+            return
+        }
+        val app = getApplication<Application>()
+        if (needsLegacyWritePermission(app)) {
+            pendingDownloadTrack = track
+            _permissionRequests.tryEmit(legacyWritePermission())
+            return
+        }
+        startOnlineDownload(track, downloadUrl)
+    }
+
+    fun onStoragePermissionResult(granted: Boolean) {
+        val track = pendingDownloadTrack ?: return
+        pendingDownloadTrack = null
+        if (!granted) {
+            _messages.tryEmit("Storage permission is needed to download")
+            return
+        }
+        if (track.id in _downloadedOnlineIds.value) return
+        val downloadUrl = track.downloadUrl
+        if (downloadUrl.isNullOrBlank()) {
+            _messages.tryEmit("Download isn't available for this track")
+            return
+        }
+        startOnlineDownload(track, downloadUrl)
+    }
+
+    private fun ensureOnlineLoaded() {
+        val state = _onlineState.value
+        if (state.clientIdMissing || state.isLoading || state.hasLoaded) return
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
+    private fun loadOnlineTracks(query: String) {
+        if (!jamendoRepository.hasClientId) {
+            _onlineState.value = OnlineUiState(clientIdMissing = true)
+            return
+        }
+        onlineLoadJob?.cancel()
+        _onlineState.update { state ->
+            state.copy(
+                tracks = emptyList(),
+                isLoading = true,
+                errorMessage = null,
+                clientIdMissing = false,
+            )
+        }
+        onlineLoadJob = viewModelScope.launch {
+            val result = jamendoRepository.loadTracks(query)
+            result
+                .onSuccess { tracks ->
+                    _onlineState.update { state ->
+                        state.copy(
+                            tracks = tracks,
+                            isLoading = false,
+                            errorMessage = null,
+                            hasLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    val message = when (error) {
+                        is NoInternetException ->
+                            "No internet connection. Check your connection and try again."
+                        else -> "Couldn't load online tracks. Please try again."
+                    }
+                    _onlineState.update { state ->
+                        state.copy(
+                            tracks = emptyList(),
+                            isLoading = false,
+                            errorMessage = message,
+                            hasLoaded = true,
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun startOnlineDownload(track: OnlineTrack, downloadUrl: String) {
+        viewModelScope.launch {
+            _onlineDownloadProgress.update { progress ->
+                progress + (track.id to 0f)
+            }
+            try {
+                val result: Result<Unit> = withContext(Dispatchers.IO) {
+                    try {
+                        downloadTrackToMusicFolder(
+                            context = getApplication<Application>(),
+                            track = track,
+                            downloadUrl = downloadUrl,
+                            onProgress = { progress ->
+                                _onlineDownloadProgress.update { current ->
+                                    current + (track.id to progress)
+                                }
+                            },
+                        )
+                        Result.success(Unit)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                }
+                result
+                    .onSuccess {
+                        runCatching { metadataStore.markOnlineTrackDownloaded(track.id) }
+                        _downloadedOnlineIds.update { ids -> ids + track.id }
+                        _messages.tryEmit("Downloaded to Music")
+                        loadSongs()
+                    }
+                    .onFailure { error ->
+                        val message = if (error is NoInternetException) {
+                            "No internet connection. Couldn't download this track."
+                        } else {
+                            "Couldn't download this track"
+                        }
+                        _messages.tryEmit(message)
+                    }
+            } finally {
+                _onlineDownloadProgress.update { progress -> progress - track.id }
+            }
+        }
     }
 
     fun toggleFavorite(songId: Long) {

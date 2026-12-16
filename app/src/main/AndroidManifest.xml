@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Online music streaming and downloads. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Audio library access (Android 13+ uses READ_MEDIA_AUDIO). -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- Background playback through Media3's MediaSessionService. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -18,6 +24,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
         android:theme="@style/Theme.DanielsMusic">
 
         <activity

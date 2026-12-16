@@ -19,3 +19,10 @@ fun audioPermission(): String =
 
 fun hasAudioPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED
+
+fun legacyWritePermission(): String = Manifest.permission.WRITE_EXTERNAL_STORAGE
+
+fun needsLegacyWritePermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+        ContextCompat.checkSelfPermission(context, legacyWritePermission()) !=
+        PackageManager.PERMISSION_GRANTED

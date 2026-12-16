@@ -66,8 +66,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,6 +98,7 @@ fun NowPlayingScreen(
     )
     val background = MaterialTheme.colorScheme.background
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
 
     Box(
         modifier = Modifier
@@ -303,6 +306,58 @@ fun NowPlayingScreen(
                             text = state.album,
                             style = MaterialTheme.typography.labelMedium,
                             color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (state.licenseName.isNotBlank()) {
+                    val licenseUrl = state.licenseUrl
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (licenseUrl != null) {
+                                    BrandColors.Magenta.copy(alpha = 0.14f)
+                                } else {
+                                    scheme.surfaceContainerHigh.copy(alpha = 0.6f)
+                                },
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (licenseUrl != null) {
+                                    BrandColors.Magenta.copy(alpha = 0.35f)
+                                } else {
+                                    scheme.outlineVariant.copy(alpha = 0.4f)
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                            .then(
+                                if (licenseUrl != null) {
+                                    Modifier.clickable {
+                                        openExternalUrl(context, licenseUrl)
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = state.licenseName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (licenseUrl != null) {
+                                BrandColors.Magenta
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                            textDecoration = if (licenseUrl != null) {
+                                TextDecoration.Underline
+                            } else {
+                                null
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

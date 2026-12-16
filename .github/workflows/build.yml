@@ -25,6 +25,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
+        env:
+          JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
         run: ./gradlew assembleDebug
 
       - name: Upload debug APK
