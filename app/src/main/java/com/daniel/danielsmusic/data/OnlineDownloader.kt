@@ -5,13 +5,19 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.util.Log
+import com.daniel.danielsmusic.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+
+private const val TAG = "DanielsMusicDownload"
 
 /**
  * Downloads a Jamendo track into the shared Music collection through MediaStore so it also
@@ -43,6 +49,11 @@ suspend fun downloadTrackToMusicFolder(
         connection.readTimeout = 30_000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("Accept", "audio/mpeg,audio/*;q=0.9,*/*;q=0.8")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty(
+            "User-Agent",
+            "DanielsMusic/${BuildConfig.VERSION_NAME}",
+        )
 
         val responseCode = try {
             connection.responseCode
@@ -62,13 +73,23 @@ suspend fun downloadTrackToMusicFolder(
         }
         val values = buildContentValues(track, fileName)
 
-        val itemUri = resolver.insert(collection, values)
-            ?: throw IOException("Couldn't create Music file")
+        val itemUri = try {
+            resolver.insert(collection, values)
+        } catch (e: Exception) {
+            Log.w(TAG, "Insert into primary Music collection failed; trying legacy collection", e)
+            null
+        } ?: try {
+            // Some devices expose only the generic external audio collection.
+            resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not create Music file", e)
+            throw IOException("Couldn't create Music file", e)
+        } ?: throw IOException("Couldn't create Music file")
         insertedUri = itemUri
 
-        val outputStream = resolver.openOutputStream(itemUri, "w")
+        val descriptor = resolver.openFileDescriptor(itemUri, "w")
             ?: throw IOException("Couldn't open Music file")
-        outputStream.use { output ->
+        ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
             val inputStream = try {
                 connection.inputStream
             } catch (e: IOException) {
@@ -103,10 +124,18 @@ suspend fun downloadTrackToMusicFolder(
             val finished = ContentValues().apply {
                 put(MediaStore.Audio.Media.IS_PENDING, 0)
             }
-            resolver.update(itemUri, finished, null, null)
+            val updated = resolver.update(itemUri, finished, null, null)
+            if (updated <= 0) {
+                throw IOException("Couldn't finalize Music file")
+            }
         }
         completed = true
         onProgress(1f)
+    } catch (e: Exception) {
+        if (e !is CancellationException) {
+            Log.e(TAG, "Download failed for track ${track.id}", e)
+        }
+        throw e
     } finally {
         connection.disconnect()
         if (!completed) {

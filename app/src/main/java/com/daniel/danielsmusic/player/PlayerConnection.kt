@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -56,6 +57,11 @@ class PlayerConnection(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            Log.e(
+                "DanielsMusicPlayer",
+                "Playback error (${error.errorCode}): ${error.message}",
+                error,
+            )
             val networkError = error.errorCode ==
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT

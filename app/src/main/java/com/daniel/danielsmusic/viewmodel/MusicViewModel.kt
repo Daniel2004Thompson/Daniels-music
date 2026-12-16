@@ -3,6 +3,7 @@ package com.daniel.danielsmusic.viewmodel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daniel.danielsmusic.BuildConfig
@@ -413,17 +414,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    val message = when (error) {
+                    Log.e("DanielsMusicOnline", "Failed to load Jamendo tracks", error)
+                    val baseMessage = when (error) {
                         is NoInternetException ->
                             "No internet connection. Check your connection and try again."
                         else -> "Couldn't load online tracks. Please try again."
                     }
+                    val detail = error.message?.takeIf {
+                        error !is NoInternetException && it.isNotBlank()
+                    }
+                    val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
                     _onlineState.update { state ->
                         state.copy(
                             tracks = emptyList(),
                             isLoading = false,
                             errorMessage = message,
-                            hasLoaded = true,
+                            hasLoaded = false,
                         )
                     }
                 }
@@ -463,10 +469,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         loadSongs()
                     }
                     .onFailure { error ->
+                        Log.e("DanielsMusicOnline", "Failed to download track ${track.id}", error)
                         val message = if (error is NoInternetException) {
                             "No internet connection. Couldn't download this track."
                         } else {
-                            "Couldn't download this track"
+                            val detail = error.message?.takeIf { it.isNotBlank() }
+                            if (detail != null) {
+                                "Couldn't download this track ($detail)"
+                            } else {
+                                "Couldn't download this track"
+                            }
                         }
                         _messages.tryEmit(message)
                     }

@@ -1,5 +1,6 @@
 package com.daniel.danielsmusic.data
 
+import com.daniel.danielsmusic.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -49,6 +50,13 @@ class JamendoRepository(private val clientId: String) {
             connection.readTimeout = 20_000
             connection.instanceFollowRedirects = true
             connection.setRequestProperty("Accept", "application/json")
+            // Request an uncompressed response so the JSON body can be parsed reliably
+            // regardless of how a particular Android build handles transparent gzip.
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty(
+                "User-Agent",
+                "DanielsMusic/${BuildConfig.VERSION_NAME}",
+            )
 
             val responseCode = try {
                 connection.responseCode
