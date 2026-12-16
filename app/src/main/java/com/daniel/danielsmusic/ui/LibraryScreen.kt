@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -103,6 +104,9 @@ fun LibraryScreen(
     onlineQuery: String,
     downloadedOnlineIds: Set<String>,
     onlineDownloadProgress: Map<String, Float>,
+    downloadsCount: Int,
+    onOpenOnline: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onQueryChange: (String) -> Unit,
     onOnlineQueryChange: (String) -> Unit,
     onOnlineTrackClick: (OnlineTrack) -> Unit,
@@ -156,6 +160,9 @@ fun LibraryScreen(
                     onDynamicColorChange = onDynamicColorChange,
                     onAddFolder = onAddFolder,
                     onOpenPlaylists = onOpenPlaylists,
+                    downloadsCount = downloadsCount,
+                    onOpenOnline = onOpenOnline,
+                    onOpenDownloads = onOpenDownloads,
                 )
             },
             bottomBar = {
@@ -184,6 +191,7 @@ fun LibraryScreen(
                         isPlaying = playerState.isPlaying,
                         isBuffering = playerState.isBuffering,
                         onTrackClick = onOnlineTrackClick,
+                        onTogglePlayPause = onTogglePlayPause,
                         onDownload = onDownloadOnlineTrack,
                         onRetry = onRetryOnline,
                         onClearSearch = { onOnlineQueryChange("") },
@@ -262,6 +270,9 @@ private fun LibraryHeader(
     onDynamicColorChange: (Boolean) -> Unit,
     onAddFolder: () -> Unit,
     onOpenPlaylists: () -> Unit,
+    downloadsCount: Int,
+    onOpenOnline: () -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var settingsMenuExpanded by remember { mutableStateOf(false) }
@@ -449,18 +460,20 @@ private fun LibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LibraryFilter.entries.forEach { filter ->
-                    PillChip(
-                        label = filter.label,
-                        selected = libraryFilter == filter,
-                        onClick = { onFilterChange(filter) },
-                        icon = when (filter) {
-                            LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
-                            LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
-                            LibraryFilter.ONLINE -> Icons.Rounded.Public
-                        },
-                    )
-                }
+                LibraryFilter.entries
+                    .filter { filter -> filter != LibraryFilter.ONLINE }
+                    .forEach { filter ->
+                        PillChip(
+                            label = filter.label,
+                            selected = libraryFilter == filter,
+                            onClick = { onFilterChange(filter) },
+                            icon = when (filter) {
+                                LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
+                                LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
+                                LibraryFilter.ONLINE -> Icons.Rounded.Public
+                            },
+                        )
+                    }
                 Spacer(Modifier.width(2.dp))
             }
 
@@ -501,6 +514,95 @@ private fun LibraryHeader(
                         }
                     }
                 }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            QuickActionCard(
+                title = "Stream Online",
+                subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
+                    "Popular & search"
+                } else {
+                    "Search & play"
+                },
+                icon = Icons.Rounded.Public,
+                colors = BrandColors.Button,
+                onClick = onOpenOnline,
+                modifier = Modifier.weight(1f),
+            )
+            QuickActionCard(
+                title = "Downloads",
+                subtitle = when (downloadsCount) {
+                    0 -> "Saved offline"
+                    1 -> "1 track saved"
+                    else -> "$downloadsCount tracks saved"
+                },
+                icon = Icons.Rounded.Download,
+                colors = BrandColors.Lagoon,
+                onClick = onOpenDownloads,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    colors: List<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BrandCard(
+        modifier = modifier.height(72.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = colors,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -34,6 +34,11 @@ class SongMetadataStore(context: Context) {
             parseList(preferences[KEY_DOWNLOADED_ONLINE_TRACKS]).toSet()
         }
 
+    val downloadedOnlineTracks: Flow<List<OnlineTrack>> =
+        appContext.songMetadataDataStore.data.map { preferences ->
+            parseDownloadedOnlineTracks(preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS])
+        }
+
     suspend fun loadFolderUris(): List<String> =
         parseList(appContext.songMetadataDataStore.data.first()[KEY_FOLDER_URIS])
 
@@ -59,6 +64,20 @@ class SongMetadataStore(context: Context) {
         }
     }
 
+    suspend fun saveDownloadedOnlineTrack(track: OnlineTrack) {
+        if (track.id.isBlank()) return
+        appContext.songMetadataDataStore.edit { preferences ->
+            val current = parseDownloadedOnlineTracks(
+                preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS],
+            )
+            val updated = listOf(track) + current.filterNot { existing ->
+                existing.id == track.id
+            }
+            preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS] =
+                encodeDownloadedOnlineTracks(updated)
+        }
+    }
+
     suspend fun setCustomName(songUri: String, customName: String?) {
         if (songUri.isEmpty()) return
         appContext.songMetadataDataStore.edit { preferences ->
@@ -75,6 +94,61 @@ class SongMetadataStore(context: Context) {
                 preferences[KEY_CUSTOM_NAMES] = encodeNames(updated)
             }
         }
+    }
+
+    private fun parseDownloadedOnlineTracks(raw: String?): List<OnlineTrack> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val id = item.optString("id").trim()
+                    if (id.isEmpty()) continue
+                    val track = OnlineTrack(
+                        id = id,
+                        name = item.optString("name").trim().ifEmpty { "Unknown title" },
+                        artistName = item.optString("artistName").trim()
+                            .ifEmpty { "Unknown artist" },
+                        albumName = item.optString("albumName").trim().ifEmpty { "Single" },
+                        durationMs = item.optLong("durationMs", 0L).coerceAtLeast(0L),
+                        audioUrl = item.optString("audioUrl").trim(),
+                        downloadUrl = item.nullableString("downloadUrl"),
+                        licenseCcurl = item.nullableString("licenseCcurl"),
+                        imageUrl = item.nullableString("imageUrl"),
+                        localUri = item.nullableString("localUri"),
+                    )
+                    if (none { existing -> existing.id == track.id }) {
+                        add(track)
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeDownloadedOnlineTracks(tracks: List<OnlineTrack>): String {
+        val array = JSONArray()
+        tracks.forEach { track ->
+            array.put(
+                JSONObject()
+                    .put("id", track.id)
+                    .put("name", track.name)
+                    .put("artistName", track.artistName)
+                    .put("albumName", track.albumName)
+                    .put("durationMs", track.durationMs)
+                    .put("audioUrl", track.audioUrl)
+                    .put("downloadUrl", track.downloadUrl ?: JSONObject.NULL)
+                    .put("licenseCcurl", track.licenseCcurl ?: JSONObject.NULL)
+                    .put("imageUrl", track.imageUrl ?: JSONObject.NULL)
+                    .put("localUri", track.localUri ?: JSONObject.NULL),
+            )
+        }
+        return array.toString()
+    }
+
+    private fun JSONObject.nullableString(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        return optString(key).trim().takeIf { it.isNotEmpty() }
     }
 
     private fun parseNames(raw: String?): Map<String, String> {
@@ -125,5 +199,7 @@ class SongMetadataStore(context: Context) {
         val KEY_CUSTOM_NAMES = stringPreferencesKey("custom_song_names")
         val KEY_FOLDER_URIS = stringPreferencesKey("music_folder_uris")
         val KEY_DOWNLOADED_ONLINE_TRACKS = stringPreferencesKey("downloaded_online_tracks")
+        val KEY_DOWNLOADED_ONLINE_TRACK_DETAILS =
+            stringPreferencesKey("downloaded_online_track_details")
     }
 }

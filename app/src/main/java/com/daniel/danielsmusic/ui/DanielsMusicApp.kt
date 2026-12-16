@@ -40,6 +40,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
     val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
+    val downloadedOnlineTracks by viewModel.downloadedOnlineTracks.collectAsStateWithLifecycle()
     val onlineDownloadProgress by viewModel.onlineDownloadProgress.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -80,6 +81,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showPlaylists by rememberSaveable { mutableStateOf(false) }
+    var showOnline by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
@@ -103,6 +106,12 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         if (!playerState.hasCurrentSong) {
             showNowPlaying = false
             showQueue = false
+        }
+    }
+
+    LaunchedEffect(showOnline) {
+        if (showOnline) {
+            viewModel.openOnlineTracks()
         }
     }
 
@@ -189,6 +198,38 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
+    } else if (showOnline) {
+        BackHandler { showOnline = false }
+        OnlineScreen(
+            state = onlineState,
+            query = onlineQuery,
+            downloadedIds = downloadedOnlineIds,
+            downloadProgress = onlineDownloadProgress,
+            playerState = playerState,
+            onBack = { showOnline = false },
+            onQueryChange = viewModel::setOnlineQuery,
+            onTrackClick = viewModel::playOnlineTrack,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onDownload = viewModel::downloadOnlineTrack,
+            onRetry = viewModel::retryOnlineTracks,
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
+        )
+    } else if (showDownloads) {
+        BackHandler { showDownloads = false }
+        DownloadsScreen(
+            tracks = downloadedOnlineTracks,
+            playerState = playerState,
+            onBack = { showDownloads = false },
+            onTrackClick = viewModel::playDownloadedTrack,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onOpenOnline = {
+                showDownloads = false
+                showOnline = true
+            },
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
+        )
     } else {
         LibraryScreen(
             songs = songs,
@@ -206,6 +247,9 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onlineQuery = onlineQuery,
             downloadedOnlineIds = downloadedOnlineIds,
             onlineDownloadProgress = onlineDownloadProgress,
+            downloadsCount = downloadedOnlineTracks.size,
+            onOpenOnline = { showOnline = true },
+            onOpenDownloads = { showDownloads = true },
             onQueryChange = viewModel::setQuery,
             onOnlineQueryChange = viewModel::setOnlineQuery,
             onOnlineTrackClick = viewModel::playOnlineTrack,

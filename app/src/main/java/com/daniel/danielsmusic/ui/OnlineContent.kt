@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ internal fun OnlineContent(
     isPlaying: Boolean,
     isBuffering: Boolean,
     onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
     onClearSearch: () -> Unit,
@@ -103,6 +106,7 @@ internal fun OnlineContent(
             isPlaying = isPlaying,
             isBuffering = isBuffering,
             onTrackClick = onTrackClick,
+            onTogglePlayPause = onTogglePlayPause,
             onDownload = onDownload,
             onLicenseClick = { url -> openExternalUrl(context, url) },
         )
@@ -119,6 +123,7 @@ private fun OnlineTrackList(
     isPlaying: Boolean,
     isBuffering: Boolean,
     onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onLicenseClick: (String) -> Unit,
 ) {
@@ -150,6 +155,7 @@ private fun OnlineTrackList(
                 isDownloaded = track.id in downloadedIds,
                 downloadProgress = downloadProgress[track.id],
                 onClick = { onTrackClick(track) },
+                onTogglePlayPause = onTogglePlayPause,
                 onDownload = { onDownload(track) },
                 onLicenseClick = onLicenseClick,
             )
@@ -166,6 +172,7 @@ private fun OnlineTrackRow(
     isDownloaded: Boolean,
     downloadProgress: Float?,
     onClick: () -> Unit,
+    onTogglePlayPause: () -> Unit,
     onDownload: () -> Unit,
     onLicenseClick: (String) -> Unit,
 ) {
@@ -244,31 +251,68 @@ private fun OnlineTrackRow(
 
             Spacer(Modifier.width(6.dp))
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (isCurrent && isBuffering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = BrandColors.Magenta,
-                        strokeWidth = 2.dp,
-                    )
-                } else if (isCurrent && isPlaying) {
-                    PlayingBars(color = BrandColors.Magenta)
-                } else {
-                    Text(
-                        text = formatDuration(track.durationMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (isCurrent && isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = BrandColors.Magenta,
+                            strokeWidth = 2.dp,
+                        )
+                    } else if (isCurrent && isPlaying) {
+                        PlayingBars(color = BrandColors.Magenta)
+                    } else {
+                        Text(
+                            text = formatDuration(track.durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    DownloadControl(
+                        isDownloaded = isDownloaded,
+                        progress = downloadProgress,
+                        onDownload = onDownload,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                DownloadControl(
-                    isDownloaded = isDownloaded,
-                    progress = downloadProgress,
-                    onDownload = onDownload,
-                )
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(brandBrush())
+                        .clickable(onClick = if (isCurrent) onTogglePlayPause else onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isCurrent && isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isCurrent && isPlaying) {
+                                Icons.Rounded.Pause
+                            } else {
+                                Icons.Rounded.PlayArrow
+                            },
+                            contentDescription = if (isCurrent && isPlaying) {
+                                "Pause ${track.name}"
+                            } else {
+                                "Stream ${track.name}"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
             }
         }
     }

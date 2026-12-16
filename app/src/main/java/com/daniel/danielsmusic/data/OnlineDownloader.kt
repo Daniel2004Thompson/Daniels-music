@@ -28,7 +28,7 @@ suspend fun downloadTrackToMusicFolder(
     track: OnlineTrack,
     downloadUrl: String,
     onProgress: (Float) -> Unit,
-) {
+): Uri {
     if (!downloadUrl.startsWith("https://", ignoreCase = true)) {
         throw IOException("Only HTTPS downloads are supported")
     }
@@ -131,6 +131,7 @@ suspend fun downloadTrackToMusicFolder(
         }
         completed = true
         onProgress(1f)
+        return itemUri
     } catch (e: Exception) {
         if (e !is CancellationException) {
             Log.e(TAG, "Download failed for track ${track.id}", e)

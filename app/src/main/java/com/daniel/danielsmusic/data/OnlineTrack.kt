@@ -12,6 +12,8 @@ data class OnlineTrack(
     val downloadUrl: String?,
     val licenseCcurl: String?,
     val imageUrl: String?,
+    /** Local MediaStore URI once this online track has been downloaded. */
+    val localUri: String? = null,
 ) {
     val licenseLabel: String
         get() = creativeCommonsLabel(licenseCcurl)

@@ -120,6 +120,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _downloadedOnlineIds = MutableStateFlow<Set<String>>(emptySet())
     val downloadedOnlineIds: StateFlow<Set<String>> = _downloadedOnlineIds.asStateFlow()
 
+    private val _downloadedOnlineTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    val downloadedOnlineTracks: StateFlow<List<OnlineTrack>> =
+        _downloadedOnlineTracks.asStateFlow()
+
     private val _onlineDownloadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val onlineDownloadProgress: StateFlow<Map<String, Float>> =
         _onlineDownloadProgress.asStateFlow()
@@ -187,6 +191,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             metadataStore.downloadedOnlineTrackIds
                 .catch { emit(emptySet<String>()) }
                 .collect { ids -> _downloadedOnlineIds.value = ids }
+        }
+        viewModelScope.launch {
+            metadataStore.downloadedOnlineTracks
+                .catch { emit(emptyList<OnlineTrack>()) }
+                .collect { tracks -> _downloadedOnlineTracks.value = tracks }
         }
         viewModelScope.launch {
             playerConnection.messages.collect { message -> _messages.emit(message) }
@@ -320,8 +329,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setOnlineQuery(value: String) {
         _onlineQuery.value = value
-        if (_libraryFilter.value != LibraryFilter.ONLINE) return
         if (!jamendoRepository.hasClientId) return
+        if (_onlineState.value.clientIdMissing) return
         onlineSearchJob?.cancel()
         onlineSearchJob = viewModelScope.launch {
             delay(400L)
@@ -329,8 +338,30 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openOnlineTracks() {
+        ensureOnlineLoaded()
+    }
+
     fun retryOnlineTracks() {
         loadOnlineTracks(_onlineQuery.value)
+    }
+
+    fun playDownloadedTrack(track: OnlineTrack) {
+        val localUri = track.localUri?.let { value ->
+            runCatching { Uri.parse(value) }.getOrNull()
+        }
+        val localMediaId = localUri?.lastPathSegment
+        val song = allSongs.value.firstOrNull { candidate ->
+            val candidateId = candidate.uri.lastPathSegment
+            (localMediaId != null && candidateId == localMediaId) ||
+                (candidate.title.equals(track.name, ignoreCase = true) &&
+                    candidate.artist.equals(track.artistName, ignoreCase = true))
+        }
+        if (song != null) {
+            playSong(song)
+        } else {
+            _messages.tryEmit("This download is no longer in your Music library")
+        }
     }
 
     fun playOnlineTrack(track: OnlineTrack) {
@@ -442,9 +473,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 progress + (track.id to 0f)
             }
             try {
-                val result: Result<Unit> = withContext(Dispatchers.IO) {
+                val result: Result<Uri> = withContext(Dispatchers.IO) {
                     try {
-                        downloadTrackToMusicFolder(
+                        val uri = downloadTrackToMusicFolder(
                             context = getApplication<Application>(),
                             track = track,
                             downloadUrl = downloadUrl,
@@ -454,7 +485,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                             },
                         )
-                        Result.success(Unit)
+                        Result.success(uri)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -462,9 +493,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 result
-                    .onSuccess {
+                    .onSuccess { downloadedUri ->
+                        val downloadedTrack = track.copy(localUri = downloadedUri.toString())
                         runCatching { metadataStore.markOnlineTrackDownloaded(track.id) }
+                        runCatching {
+                            metadataStore.saveDownloadedOnlineTrack(downloadedTrack)
+                        }
                         _downloadedOnlineIds.update { ids -> ids + track.id }
+                        _downloadedOnlineTracks.update { tracks ->
+                            listOf(downloadedTrack) + tracks.filterNot { existing ->
+                                existing.id == track.id
+                            }
+                        }
                         _messages.tryEmit("Downloaded to Music")
                         loadSongs()
                     }
