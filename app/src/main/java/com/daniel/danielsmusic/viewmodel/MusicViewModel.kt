@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daniel.danielsmusic.BuildConfig
+import com.daniel.danielsmusic.data.AudiusRepository
 import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
 import com.daniel.danielsmusic.data.JamendoRepository
@@ -14,6 +15,7 @@ import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
 import com.daniel.danielsmusic.data.MusicRepository
 import com.daniel.danielsmusic.data.NoInternetException
+import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.Playlist
@@ -55,6 +57,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
     private val jamendoRepository = JamendoRepository(BuildConfig.JAMENDO_CLIENT_ID)
+    private val audiusRepository = AudiusRepository()
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -113,6 +116,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         OnlineUiState(clientIdMissing = !jamendoRepository.hasClientId),
     )
     val onlineState: StateFlow<OnlineUiState> = _onlineState.asStateFlow()
+
+    private val _audiusState = MutableStateFlow(OnlineUiState())
+    val audiusState: StateFlow<OnlineUiState> = _audiusState.asStateFlow()
+
+    private val _onlineSource = MutableStateFlow(OnlineSource.JAMENDO)
+    val onlineSource: StateFlow<OnlineSource> = _onlineSource.asStateFlow()
 
     private val _onlineQuery = MutableStateFlow("")
     val onlineQuery: StateFlow<String> = _onlineQuery.asStateFlow()
@@ -179,6 +188,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var loadJob: Job? = null
     private var onlineLoadJob: Job? = null
     private var onlineSearchJob: Job? = null
+    private var audiusLoadJob: Job? = null
+    private var audiusSearchJob: Job? = null
     private var pendingDownloadTrack: OnlineTrack? = null
 
     init {
@@ -203,7 +214,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (_hasPermission.value) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
+                ensureCurrentOnlineLoaded()
             }
         }
         viewModelScope.launch {
@@ -225,7 +236,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (granted) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
+                ensureCurrentOnlineLoaded()
             }
         } else {
             clearLibrary()
@@ -238,7 +249,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (granted) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
+                ensureCurrentOnlineLoaded()
             }
         } else {
             clearLibrary()
@@ -323,27 +334,52 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _libraryFilter.value = filter
         preferences.saveLibraryFilter(filter)
         if (filter == LibraryFilter.ONLINE) {
-            ensureOnlineLoaded()
+            ensureCurrentOnlineLoaded()
         }
     }
 
     fun setOnlineQuery(value: String) {
         _onlineQuery.value = value
-        if (!jamendoRepository.hasClientId) return
-        if (_onlineState.value.clientIdMissing) return
+        when (_onlineSource.value) {
+            OnlineSource.JAMENDO -> {
+                if (!jamendoRepository.hasClientId) return
+                if (_onlineState.value.clientIdMissing) return
+                onlineSearchJob?.cancel()
+                onlineSearchJob = viewModelScope.launch {
+                    delay(400L)
+                    loadOnlineTracks(value)
+                }
+            }
+            OnlineSource.AUDIUS -> {
+                audiusSearchJob?.cancel()
+                audiusSearchJob = viewModelScope.launch {
+                    delay(400L)
+                    loadAudiusTracks(value)
+                }
+            }
+        }
+    }
+
+    fun setOnlineSource(source: OnlineSource) {
+        if (_onlineSource.value == source) return
+        _onlineSource.value = source
         onlineSearchJob?.cancel()
-        onlineSearchJob = viewModelScope.launch {
-            delay(400L)
-            loadOnlineTracks(value)
+        audiusSearchJob?.cancel()
+        when (source) {
+            OnlineSource.JAMENDO -> loadOnlineTracks(_onlineQuery.value)
+            OnlineSource.AUDIUS -> loadAudiusTracks(_onlineQuery.value)
         }
     }
 
     fun openOnlineTracks() {
-        ensureOnlineLoaded()
+        ensureCurrentOnlineLoaded()
     }
 
     fun retryOnlineTracks() {
-        loadOnlineTracks(_onlineQuery.value)
+        when (_onlineSource.value) {
+            OnlineSource.JAMENDO -> loadOnlineTracks(_onlineQuery.value)
+            OnlineSource.AUDIUS -> loadAudiusTracks(_onlineQuery.value)
+        }
     }
 
     fun playDownloadedTrack(track: OnlineTrack) {
@@ -365,7 +401,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playOnlineTrack(track: OnlineTrack) {
-        val currentTracks = _onlineState.value.tracks
+        val currentTracks = when (_onlineSource.value) {
+            OnlineSource.JAMENDO -> _onlineState.value.tracks
+            OnlineSource.AUDIUS -> _audiusState.value.tracks
+        }
         val tracks = if (currentTracks.any { it.id == track.id }) {
             currentTracks
         } else {
@@ -410,10 +449,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         startOnlineDownload(track, downloadUrl)
     }
 
+    private fun ensureCurrentOnlineLoaded() {
+        when (_onlineSource.value) {
+            OnlineSource.JAMENDO -> ensureOnlineLoaded()
+            OnlineSource.AUDIUS -> ensureAudiusLoaded()
+        }
+    }
+
     private fun ensureOnlineLoaded() {
         val state = _onlineState.value
         if (state.clientIdMissing || state.isLoading || state.hasLoaded) return
         loadOnlineTracks(_onlineQuery.value)
+    }
+
+    private fun ensureAudiusLoaded() {
+        val state = _audiusState.value
+        if (state.isLoading || state.hasLoaded) return
+        loadAudiusTracks(_onlineQuery.value)
     }
 
     private fun loadOnlineTracks(query: String) {
@@ -456,6 +508,53 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
                     _onlineState.update { state ->
+                        state.copy(
+                            tracks = emptyList(),
+                            isLoading = false,
+                            errorMessage = message,
+                            hasLoaded = false,
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun loadAudiusTracks(query: String) {
+        audiusLoadJob?.cancel()
+        _audiusState.update { state ->
+            state.copy(
+                tracks = emptyList(),
+                isLoading = true,
+                errorMessage = null,
+                clientIdMissing = false,
+            )
+        }
+        audiusLoadJob = viewModelScope.launch {
+            val result = audiusRepository.loadTracks(query)
+            result
+                .onSuccess { tracks ->
+                    _audiusState.update { state ->
+                        state.copy(
+                            tracks = tracks,
+                            isLoading = false,
+                            errorMessage = null,
+                            hasLoaded = true,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Log.e("DanielsMusicOnline", "Failed to load Audius tracks", error)
+                    val baseMessage = when (error) {
+                        is NoInternetException ->
+                            "No internet connection. Check your connection and try again."
+                        else -> "Couldn't load Audius tracks. Please try again."
+                    }
+                    val detail = error.message?.takeIf {
+                        error !is NoInternetException && it.isNotBlank()
+                    }
+                    val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
+                    _audiusState.update { state ->
                         state.copy(
                             tracks = emptyList(),
                             isLoading = false,

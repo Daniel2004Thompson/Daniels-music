@@ -13,6 +13,8 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
+- **Online streaming** — browse and search Jamendo's Creative Commons catalog and Audius artist uploads, with downloads when the artist or license allows it.
+- **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Sharing** — send any song to another app with a single tap.
 - **Playback speed** — 0.5x to 2x adjustable from the Now Playing screen.
 - **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.
@@ -48,6 +50,9 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── Playlist.kt              # Playlist model
 │   ├── PermissionUtils.kt       # Audio permission helpers (API-level aware)
 │   ├── MusicRepository.kt       # MediaStore song query
+│   ├── JamendoRepository.kt     # Jamendo online search and streaming
+│   ├── AudiusRepository.kt      # Audius online search and streaming
+│   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   └── ArtworkLoader.kt         # Embedded album art loading and cache
 ├── player/

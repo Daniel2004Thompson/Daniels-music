@@ -14,9 +14,11 @@ data class OnlineTrack(
     val imageUrl: String?,
     /** Local MediaStore URI once this online track has been downloaded. */
     val localUri: String? = null,
+    /** Source shown in the UI, e.g. "Audius". Null keeps the Jamendo CC label. */
+    val sourceLabel: String? = null,
 ) {
     val licenseLabel: String
-        get() = creativeCommonsLabel(licenseCcurl)
+        get() = sourceLabel?.takeIf { it.isNotBlank() } ?: creativeCommonsLabel(licenseCcurl)
 
     fun toSong(): Song = Song(
         id = onlineSongId(id),
@@ -30,6 +32,11 @@ data class OnlineTrack(
         licenseUrl = licenseCcurl,
         artworkUri = imageUrl?.let(Uri::parse),
     )
+}
+
+enum class OnlineSource(val label: String) {
+    JAMENDO("Jamendo"),
+    AUDIUS("Audius"),
 }
 
 data class OnlineUiState(

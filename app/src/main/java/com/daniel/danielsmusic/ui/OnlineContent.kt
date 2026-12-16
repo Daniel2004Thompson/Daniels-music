@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.onlineSongId
@@ -53,6 +54,7 @@ import com.daniel.danielsmusic.data.onlineSongId
 @Composable
 internal fun OnlineContent(
     state: OnlineUiState,
+    source: OnlineSource,
     query: String,
     downloadedIds: Set<String>,
     downloadProgress: Map<String, Float>,
@@ -86,7 +88,12 @@ internal fun OnlineContent(
         state.tracks.isEmpty() && query.isNotBlank() -> OnlineMessageState(
             icon = Icons.Rounded.Search,
             title = "No matching tracks",
-            message = "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Search on YouTube below or try another artist.",
+            message = when (source) {
+                OnlineSource.JAMENDO ->
+                    "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Try Audius or search on YouTube below."
+                OnlineSource.AUDIUS ->
+                    "No matching Audius tracks. Audius features independent artists, remixes, and artist-uploaded music. Try another search or open YouTube below."
+            },
             actionLabel = "Clear search",
             onAction = onClearSearch,
             extraContent = {
@@ -104,6 +111,7 @@ internal fun OnlineContent(
         )
         else -> OnlineTrackList(
             state = state,
+            source = source,
             query = query,
             downloadedIds = downloadedIds,
             downloadProgress = downloadProgress,
@@ -122,6 +130,7 @@ internal fun OnlineContent(
 @Composable
 private fun OnlineTrackList(
     state: OnlineUiState,
+    source: OnlineSource,
     query: String,
     downloadedIds: Set<String>,
     downloadProgress: Map<String, Float>,
@@ -141,7 +150,7 @@ private fun OnlineTrackList(
     ) {
         item(key = "online-section") {
             SectionLabel(
-                title = if (query.isBlank()) "Popular on Jamendo" else "Search results",
+                title = if (query.isBlank()) "Popular on ${source.label}" else "Search results",
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
                 trailing = {
                     Text(
@@ -170,6 +179,7 @@ private fun OnlineTrackList(
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 isDownloaded = track.id in downloadedIds,
+                canDownload = !track.downloadUrl.isNullOrBlank(),
                 downloadProgress = downloadProgress[track.id],
                 onClick = { onTrackClick(track) },
                 onTogglePlayPause = onTogglePlayPause,
@@ -187,6 +197,7 @@ private fun OnlineTrackRow(
     isPlaying: Boolean,
     isBuffering: Boolean,
     isDownloaded: Boolean,
+    canDownload: Boolean,
     downloadProgress: Float?,
     onClick: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -294,6 +305,7 @@ private fun OnlineTrackRow(
                     Spacer(Modifier.height(6.dp))
                     DownloadControl(
                         isDownloaded = isDownloaded,
+                        canDownload = canDownload,
                         progress = downloadProgress,
                         onDownload = onDownload,
                     )
@@ -338,6 +350,7 @@ private fun OnlineTrackRow(
 @Composable
 private fun DownloadControl(
     isDownloaded: Boolean,
+    canDownload: Boolean,
     progress: Float?,
     onDownload: () -> Unit,
 ) {
@@ -387,7 +400,7 @@ private fun DownloadControl(
                 }
             }
         }
-        else -> {
+        canDownload -> {
             GlassIconButton(
                 icon = Icons.Rounded.Download,
                 contentDescription = "Download track",
@@ -396,6 +409,7 @@ private fun DownloadControl(
                 tint = scheme.onSurfaceVariant,
             )
         }
+        else -> Unit
     }
 }
 

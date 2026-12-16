@@ -2,6 +2,7 @@
 
 package com.daniel.danielsmusic.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -34,22 +37,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * Full-screen Jamendo streaming page. Tracks can be streamed with the visible play button
- * or downloaded for offline listening with the download button.
+ * Full-screen online streaming page for Jamendo and Audius. Tracks can be streamed with the
+ * visible play button, and downloaded when the source allows it.
  */
 @Composable
 fun OnlineScreen(
     state: OnlineUiState,
+    source: OnlineSource,
     query: String,
     downloadedIds: Set<String>,
     downloadProgress: Map<String, Float>,
     playerState: PlayerUiState,
     onBack: () -> Unit,
+    onSourceChange: (OnlineSource) -> Unit,
     onQueryChange: (String) -> Unit,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -91,7 +97,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Stream instantly or download for offline listening",
+                                text = "Search Jamendo and Audius, then stream or download",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -165,6 +171,27 @@ fun OnlineScreen(
                             unfocusedTextColor = scheme.onSurface,
                         ),
                     )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OnlineSource.entries.forEach { onlineSource ->
+                            PillChip(
+                                label = onlineSource.label,
+                                selected = onlineSource == source,
+                                icon = if (onlineSource == OnlineSource.JAMENDO) {
+                                    Icons.Rounded.Public
+                                } else {
+                                    Icons.Rounded.MusicNote
+                                },
+                                onClick = { onSourceChange(onlineSource) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -185,6 +212,7 @@ fun OnlineScreen(
             ) {
                 OnlineContent(
                     state = state,
+                    source = source,
                     query = query,
                     downloadedIds = downloadedIds,
                     downloadProgress = downloadProgress,

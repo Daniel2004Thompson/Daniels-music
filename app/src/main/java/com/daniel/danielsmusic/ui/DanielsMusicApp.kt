@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.audioPermission
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
 import kotlinx.coroutines.flow.collect
@@ -38,10 +39,17 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
+    val audiusState by viewModel.audiusState.collectAsStateWithLifecycle()
+    val onlineSource by viewModel.onlineSource.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
     val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
     val downloadedOnlineTracks by viewModel.downloadedOnlineTracks.collectAsStateWithLifecycle()
     val onlineDownloadProgress by viewModel.onlineDownloadProgress.collectAsStateWithLifecycle()
+    val selectedOnlineState = if (onlineSource == OnlineSource.AUDIUS) {
+        audiusState
+    } else {
+        onlineState
+    }
 
     val context = LocalContext.current
 
@@ -218,12 +226,14 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     } else if (showOnline) {
         BackHandler { showOnline = false }
         OnlineScreen(
-            state = onlineState,
+            state = selectedOnlineState,
+            source = onlineSource,
             query = onlineQuery,
             downloadedIds = downloadedOnlineIds,
             downloadProgress = onlineDownloadProgress,
             playerState = playerState,
             onBack = { showOnline = false },
+            onSourceChange = viewModel::setOnlineSource,
             onQueryChange = viewModel::setOnlineQuery,
             onTrackClick = viewModel::playOnlineTrack,
             onTogglePlayPause = viewModel::togglePlayPause,
@@ -261,7 +271,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             isLoading = isLoading,
             errorMessage = errorMessage,
             playerState = playerState,
-            onlineState = onlineState,
+            onlineState = selectedOnlineState,
+            onlineSource = onlineSource,
             onlineQuery = onlineQuery,
             downloadedOnlineIds = downloadedOnlineIds,
             onlineDownloadProgress = onlineDownloadProgress,

@@ -16,11 +16,12 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 private const val TAG = "DanielsMusicDownload"
 
 /**
- * Downloads a Jamendo track into the shared Music collection through MediaStore so it also
+ * Downloads an online track into the shared Music collection through MediaStore so it also
  * shows up in the local song list after the next scan.
  */
 suspend fun downloadTrackToMusicFolder(
@@ -65,13 +66,17 @@ suspend fun downloadTrackToMusicFolder(
         }
 
         val totalBytes = connection.contentLengthLong
-        val fileName = buildDownloadFileName(track)
+        val (extension, mimeType) = audioFormatFor(
+            contentType = connection.contentType,
+            contentDisposition = connection.getHeaderField("Content-Disposition"),
+        )
+        val fileName = buildDownloadFileName(track, extension)
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         } else {
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
-        val values = buildContentValues(track, fileName)
+        val values = buildContentValues(track, fileName, mimeType)
 
         val itemUri = try {
             resolver.insert(collection, values)
@@ -147,12 +152,13 @@ suspend fun downloadTrackToMusicFolder(
     }
 }
 
-private fun buildDownloadFileName(track: OnlineTrack): String {
+private fun buildDownloadFileName(track: OnlineTrack, extension: String): String {
+    val fallbackId = track.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
     val base = "${track.name} - ${track.artistName}"
         .trim()
         .trim('-')
         .trim()
-        .ifEmpty { "Jamendo track ${track.id}" }
+        .ifEmpty { "Online track $fallbackId" }
     val sanitized = buildString {
         for (character in base) {
             val replacement = character == '/' ||
@@ -172,17 +178,68 @@ private fun buildDownloadFileName(track: OnlineTrack): String {
         .trimEnd('.')
         .take(120)
         .trim()
-        .ifEmpty { "jamendo_${track.id}" }
-    return "$sanitized.mp3"
+        .ifEmpty { "online_$fallbackId" }
+    return "$sanitized.$extension"
 }
 
-private fun buildContentValues(track: OnlineTrack, fileName: String): ContentValues =
+private fun audioFormatFor(
+    contentType: String?,
+    contentDisposition: String?,
+): Pair<String, String> {
+    val normalizedType = contentType
+        ?.substringBefore(';')
+        ?.trim()
+        ?.lowercase(Locale.ROOT)
+        .orEmpty()
+    val headerExtension = extensionFromContentDisposition(contentDisposition)
+    return when {
+        normalizedType == "audio/mpeg" || normalizedType == "audio/mp3" ->
+            "mp3" to "audio/mpeg"
+        normalizedType in setOf("audio/wav", "audio/wave", "audio/x-wav") ->
+            "wav" to "audio/wav"
+        normalizedType in setOf("audio/flac", "audio/x-flac") ->
+            "flac" to "audio/flac"
+        normalizedType == "audio/ogg" || normalizedType == "application/ogg" ->
+            "ogg" to "audio/ogg"
+        normalizedType in setOf("audio/mp4", "audio/aac", "audio/x-m4a") ->
+            "m4a" to "audio/mp4"
+        headerExtension != null -> headerExtension to mimeTypeForExtension(headerExtension)
+        else -> "mp3" to "audio/mpeg"
+    }
+}
+
+private fun extensionFromContentDisposition(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    val match = Regex(
+        "filename\\*?=(?:UTF-8'')?\"?([^\";]+)\"?",
+        RegexOption.IGNORE_CASE,
+    ).find(value) ?: return null
+    val extension = match.groupValues[1]
+        .substringAfterLast('.')
+        .trim()
+        .lowercase(Locale.ROOT)
+    return extension.takeIf { it in setOf("mp3", "wav", "flac", "ogg", "m4a", "aac") }
+}
+
+private fun mimeTypeForExtension(extension: String): String = when (extension) {
+    "wav" -> "audio/wav"
+    "flac" -> "audio/flac"
+    "ogg" -> "audio/ogg"
+    "m4a", "aac" -> "audio/mp4"
+    else -> "audio/mpeg"
+}
+
+private fun buildContentValues(
+    track: OnlineTrack,
+    fileName: String,
+    mimeType: String,
+): ContentValues =
     ContentValues().apply {
         put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
         put(MediaStore.Audio.Media.TITLE, track.name)
         put(MediaStore.Audio.Media.ARTIST, track.artistName)
         put(MediaStore.Audio.Media.ALBUM, track.albumName)
-        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+        put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
         put(MediaStore.Audio.Media.DURATION, track.durationMs)
         put(MediaStore.Audio.Media.IS_MUSIC, 1)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daniel.danielsmusic.data.LibraryFilter
+import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.Playlist
@@ -101,6 +102,7 @@ fun LibraryScreen(
     errorMessage: String?,
     playerState: PlayerUiState,
     onlineState: OnlineUiState,
+    onlineSource: OnlineSource,
     onlineQuery: String,
     downloadedOnlineIds: Set<String>,
     onlineDownloadProgress: Map<String, Float>,
@@ -185,6 +187,7 @@ fun LibraryScreen(
                 when {
                     isOnline -> OnlineContent(
                         state = onlineState,
+                        source = onlineSource,
                         query = onlineQuery,
                         downloadedIds = downloadedOnlineIds,
                         downloadProgress = onlineDownloadProgress,
@@ -530,7 +533,7 @@ private fun LibraryHeader(
                 subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
                     "Popular & search"
                 } else {
-                    "Search & play"
+                    "Jamendo & Audius"
                 },
                 icon = Icons.Rounded.Public,
                 colors = BrandColors.Button,
