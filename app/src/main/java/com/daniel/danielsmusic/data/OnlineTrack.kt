@@ -40,8 +40,16 @@ const val MUSICBRAINZ_TRACK_ID_PREFIX = "musicbrainz:track:"
 val OnlineTrack.isMusicBrainzTrack: Boolean
     get() = sourceLabel == MUSICBRAINZ_SOURCE_LABEL
 
+const val MDUNDO_SOURCE_LABEL = "Mdundo"
+const val MDUNDO_TRACK_ID_PREFIX = "mdundo:track:"
+
+val OnlineTrack.isMdundoTrack: Boolean
+    get() = sourceLabel == MDUNDO_SOURCE_LABEL
+
 enum class OnlineSource(val label: String) {
     DEEZER("Deezer"),
+    MUSICBRAINZ("MusicBrainz"),
+    MDUNDO("Mdundo"),
 }
 
 data class OnlineUiState(

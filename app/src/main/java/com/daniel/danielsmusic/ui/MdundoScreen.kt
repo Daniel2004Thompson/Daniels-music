@@ -1,14 +1,7 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.daniel.danielsmusic.ui
 
-import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,108 +29,48 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import com.daniel.danielsmusic.data.OnlineSource
+import com.daniel.danielsmusic.data.OnlineTrack
+import com.daniel.danielsmusic.data.OnlineUiState
+import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * In-app Mdundo search and playback using Mdundo's official mobile website in a WebView.
- * Playback and any downloads stay inside Mdundo's own flow; no audio is extracted by the app.
+ * Full-screen Mdundo search page. Search results are parsed from Mdundo's public mobile
+ * search page and played directly through the app's existing player.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MdundoScreen(
-    initialQuery: String,
+    state: OnlineUiState,
+    query: String,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    playerState: PlayerUiState,
     onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownload: (OnlineTrack) -> Unit,
+    onRetry: () -> Unit,
+    onNext: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenAudiomack: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     val scheme = MaterialTheme.colorScheme
-
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var currentUrl by rememberSaveable { mutableStateOf(mdundoUrl(initialQuery)) }
-
-    val webView = remember {
-        WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.mediaPlaybackRequiresUserGesture = true
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): Boolean {
-                    val schemeName = request?.url?.scheme?.lowercase()
-                    return schemeName != "https" && schemeName != "http"
-                }
-            }
-            webChromeClient = WebChromeClient()
-            setDownloadListener { url, _, _, _, _ ->
-                val downloadUri = runCatching { Uri.parse(url) }.getOrNull()
-                val downloadScheme = downloadUri?.scheme?.lowercase()
-                if (downloadUri != null && (downloadScheme == "https" || downloadScheme == "http")) {
-                    Toast.makeText(
-                        context,
-                        "Opening Mdundo download in your browser",
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, downloadUri))
-                    }.onFailure {
-                        Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Use the Mdundo app or browser to download this track",
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            }
-            loadUrl(currentUrl)
-        }
-    }
-
-    DisposableEffect(webView) {
-        onDispose {
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.destroy()
-        }
-    }
-
-    BackHandler {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            onBack()
-        }
-    }
-
-    val loadUrl: (String) -> Unit = { url ->
-        currentUrl = url
-        webView.loadUrl(url)
-    }
+    val focusManager = LocalFocusManager.current
 
     val submitSearch: () -> Unit = {
         focusManager.clearFocus()
-        loadUrl(mdundoUrl(query))
+        onSubmitSearch()
     }
 
     AuroraBackground {
@@ -170,20 +103,26 @@ fun MdundoScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Official African music search and streaming",
+                                text = "Search and stream songs inside Daniels Music",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        GlassIconButton(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh Mdundo songs",
+                            onClick = onRetry,
+                        )
                     }
 
                     Spacer(Modifier.height(12.dp))
 
                     TextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
@@ -201,7 +140,7 @@ fun MdundoScreen(
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (query.isNotEmpty()) {
-                                    IconButton(onClick = { query = "" }) {
+                                    IconButton(onClick = { onQueryChange("") }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Clear search",
@@ -241,27 +180,44 @@ fun MdundoScreen(
                     )
                 }
             },
+            bottomBar = {
+                if (playerState.hasCurrentSong) {
+                    MiniPlayer(
+                        state = playerState,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onNext = onNext,
+                        onOpenNowPlaying = onOpenNowPlaying,
+                    )
+                }
+            },
         ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding(),
+                    .padding(innerPadding),
             ) {
-                AndroidView(
-                    factory = { webView },
-                    modifier = Modifier.fillMaxSize(),
+                OnlineContent(
+                    state = state,
+                    source = OnlineSource.MDUNDO,
+                    query = query,
+                    downloadedIds = downloadedIds,
+                    downloadProgress = downloadProgress,
+                    currentSongId = playerState.currentSongId,
+                    isPlaying = playerState.isPlaying,
+                    isBuffering = playerState.isBuffering,
+                    hasMore = false,
+                    isLoadingMore = false,
+                    onTrackClick = onTrackClick,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onDownload = onDownload,
+                    onRetry = onRetry,
+                    onClearSearch = { onQueryChange("") },
+                    onLoadMore = {},
+                    onOpenYouTube = onOpenYouTube,
+                    onOpenMdundo = { submitSearch() },
+                    onOpenAudiomack = onOpenAudiomack,
                 )
             }
         }
-    }
-}
-
-private fun mdundoUrl(query: String): String {
-    val trimmed = query.trim()
-    return if (trimmed.isEmpty()) {
-        "https://play.mdundo.com/"
-    } else {
-        "https://play.mdundo.com/search-results?term=${Uri.encode(trimmed)}"
     }
 }

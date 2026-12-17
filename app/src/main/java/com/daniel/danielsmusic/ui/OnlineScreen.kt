@@ -70,6 +70,7 @@ fun OnlineScreen(
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
+    onOpenMusicBrainz: (String) -> Unit,
     onOpenMdundo: (String) -> Unit,
     onOpenAudiomack: (String) -> Unit,
 ) {
@@ -105,7 +106,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Search Deezer previews, or open YouTube, YouTube Music, Mdundo and Audiomack",
+                                text = "Search Deezer previews, or open MusicBrainz, YouTube, YouTube Music, Mdundo and Audiomack",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -188,14 +189,22 @@ fun OnlineScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OnlineSource.entries.forEach { onlineSource ->
-                            PillChip(
-                                label = onlineSource.label,
-                                selected = onlineSource == source,
-                                icon = Icons.Rounded.Public,
-                                onClick = { onSourceChange(onlineSource) },
-                            )
-                        }
+                        OnlineSource.entries
+                            .filter { onlineSource -> onlineSource == OnlineSource.DEEZER }
+                            .forEach { onlineSource ->
+                                PillChip(
+                                    label = onlineSource.label,
+                                    selected = onlineSource == source,
+                                    icon = Icons.Rounded.Public,
+                                    onClick = { onSourceChange(onlineSource) },
+                                )
+                            }
+                        PillChip(
+                            label = "MusicBrainz",
+                            selected = false,
+                            icon = Icons.Rounded.Public,
+                            onClick = { onOpenMusicBrainz(query) },
+                        )
                         PillChip(
                             label = "YouTube",
                             selected = false,

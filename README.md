@@ -15,7 +15,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
 - **Online streaming** — browse and search Deezer tracks with 30-second previews and album art; liked songs and playlists keep their metadata offline.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
-- **Mdundo** — search and stream official African music from Mdundo's mobile site inside the app. Playback stays in-app; downloads use Mdundo's official link in your browser.
+- **Mdundo** — search Mdundo in a dedicated page and stream songs inside Daniels Music with the main player.
 - **Sharing** — send any song to another app with a single tap.
 - **Playback speed** — 0.5x to 2x adjustable from the Now Playing screen.
 - **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.

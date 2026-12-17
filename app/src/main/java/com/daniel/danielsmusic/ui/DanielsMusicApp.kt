@@ -40,6 +40,10 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
     val onlineSource by viewModel.onlineSource.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
+    val musicBrainzState by viewModel.musicBrainzState.collectAsStateWithLifecycle()
+    val musicBrainzQuery by viewModel.musicBrainzQuery.collectAsStateWithLifecycle()
+    val mdundoState by viewModel.mdundoState.collectAsStateWithLifecycle()
+    val mdundoQuery by viewModel.mdundoQuery.collectAsStateWithLifecycle()
     val onlineHasMore by viewModel.onlineHasMore.collectAsStateWithLifecycle()
     val isLoadingMoreOnline by viewModel.isLoadingMoreOnline.collectAsStateWithLifecycle()
     val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
@@ -86,13 +90,13 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showPlaylists by rememberSaveable { mutableStateOf(false) }
     var showOnline by rememberSaveable { mutableStateOf(false) }
+    var showMusicBrainz by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
     var showAudiomack by rememberSaveable { mutableStateOf(false) }
     var youtubeInitialQuery by rememberSaveable { mutableStateOf("") }
     var youtubeMusicMode by rememberSaveable { mutableStateOf(false) }
-    var mdundoInitialQuery by rememberSaveable { mutableStateOf("") }
     var audiomackInitialQuery by rememberSaveable { mutableStateOf("") }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -104,7 +108,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     }
 
     val openMdundo: (String) -> Unit = { query ->
-        mdundoInitialQuery = query
+        viewModel.openMdundoTracks(query)
         viewModel.pausePlayback()
         showMdundo = true
     }
@@ -113,6 +117,11 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         audiomackInitialQuery = query
         viewModel.pausePlayback()
         showAudiomack = true
+    }
+
+    val openMusicBrainz: (String) -> Unit = { query ->
+        viewModel.openMusicBrainzTracks(query)
+        showMusicBrainz = true
     }
 
     val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
@@ -238,14 +247,48 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     } else if (showMdundo) {
         BackHandler { showMdundo = false }
         MdundoScreen(
-            initialQuery = mdundoInitialQuery,
+            state = mdundoState,
+            query = mdundoQuery,
+            downloadedIds = downloadedOnlineIds,
+            downloadProgress = onlineDownloadProgress,
+            playerState = playerState,
             onBack = { showMdundo = false },
+            onQueryChange = viewModel::setMdundoQuery,
+            onSubmitSearch = viewModel::submitMdundoSearch,
+            onTrackClick = viewModel::playOnlineTrack,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onDownload = viewModel::downloadOnlineTrack,
+            onRetry = viewModel::retryMdundoTracks,
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
+            onOpenYouTube = openYouTube,
+            onOpenAudiomack = openAudiomack,
         )
     } else if (showAudiomack) {
         BackHandler { showAudiomack = false }
         AudiomackScreen(
             initialQuery = audiomackInitialQuery,
             onBack = { showAudiomack = false },
+        )
+    } else if (showMusicBrainz) {
+        BackHandler { showMusicBrainz = false }
+        MusicBrainzScreen(
+            state = musicBrainzState,
+            query = musicBrainzQuery,
+            downloadedIds = downloadedOnlineIds,
+            downloadProgress = onlineDownloadProgress,
+            playerState = playerState,
+            onBack = { showMusicBrainz = false },
+            onQueryChange = viewModel::setMusicBrainzQuery,
+            onTrackClick = viewModel::playOnlineTrack,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onDownload = viewModel::downloadOnlineTrack,
+            onRetry = viewModel::retryMusicBrainzTracks,
+            onNext = viewModel::skipNext,
+            onOpenNowPlaying = { showNowPlaying = true },
+            onOpenYouTube = openYouTube,
+            onOpenMdundo = openMdundo,
+            onOpenAudiomack = openAudiomack,
         )
     } else if (showOnline) {
         BackHandler { showOnline = false }
@@ -269,6 +312,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
+            onOpenMusicBrainz = openMusicBrainz,
             onOpenMdundo = openMdundo,
             onOpenAudiomack = openAudiomack,
         )
@@ -309,6 +353,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             isLoadingMoreOnline = isLoadingMoreOnline,
             downloadsCount = downloadedOnlineTracks.size,
             onOpenOnline = { showOnline = true },
+            onOpenMusicBrainz = { openMusicBrainz("") },
             onOpenDownloads = { showDownloads = true },
             onOpenYouTube = openYouTube,
             onOpenMdundo = openMdundo,

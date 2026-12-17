@@ -26,10 +26,12 @@ import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
 import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
 import com.daniel.danielsmusic.data.hasAudioPermission
+import com.daniel.danielsmusic.data.isMdundoTrack
 import com.daniel.danielsmusic.data.isMusicBrainzTrack
 import com.daniel.danielsmusic.data.legacyWritePermission
 import com.daniel.danielsmusic.data.needsLegacyWritePermission
 import com.daniel.danielsmusic.data.onlineSongId
+import com.daniel.danielsmusic.data.searchMdundoTracks
 import com.daniel.danielsmusic.data.searchMusicBrainzTracks
 import com.daniel.danielsmusic.player.PlayerConnection
 import com.daniel.danielsmusic.player.PlayerUiState
@@ -64,6 +66,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val folderScanner = FolderMusicScanner(application.applicationContext)
     private val deezerRepository = DeezerRepository()
     private val musicBrainzClient = OkHttpClient()
+    private val mdundoClient = OkHttpClient()
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -136,6 +139,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _onlineQuery = MutableStateFlow("")
     val onlineQuery: StateFlow<String> = _onlineQuery.asStateFlow()
 
+    private val _musicBrainzState = MutableStateFlow(OnlineUiState())
+    val musicBrainzState: StateFlow<OnlineUiState> = _musicBrainzState.asStateFlow()
+
+    private val _musicBrainzQuery = MutableStateFlow("")
+    val musicBrainzQuery: StateFlow<String> = _musicBrainzQuery.asStateFlow()
+
+    private val _mdundoState = MutableStateFlow(OnlineUiState())
+    val mdundoState: StateFlow<OnlineUiState> = _mdundoState.asStateFlow()
+
+    private val _mdundoQuery = MutableStateFlow("")
+    val mdundoQuery: StateFlow<String> = _mdundoQuery.asStateFlow()
+
     private val _onlineHasMore = MutableStateFlow(false)
     val onlineHasMore: StateFlow<Boolean> = _onlineHasMore.asStateFlow()
 
@@ -205,15 +220,24 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var onlineLoadJob: Job? = null
     private var onlineLoadMoreJob: Job? = null
     private var onlineSearchJob: Job? = null
+    private var musicBrainzSearchJob: Job? = null
+    private var mdundoSearchJob: Job? = null
     private var deezerPlayJob: Job? = null
     private var pendingDownloadTrack: OnlineTrack? = null
     private var nextOnlinePageUrl: String? = null
     private var onlineRequestVersion = 0
+    private var musicBrainzRequestVersion = 0
+    private var musicBrainzLoadedQuery = ""
+    private var mdundoRequestVersion = 0
     private var retriedDeezerSongId: Long? = null
     private var lastPlayedSongs: List<Song> = emptyList()
     private val recentOnlineTracksBySongId = mutableMapOf<Long, OnlineTrack>()
     private val onlineSearchCache =
         LinkedHashMap<String, CachedOnlineSearch>(16, 0.75f, true)
+    private val musicBrainzTrackCache =
+        LinkedHashMap<String, List<OnlineTrack>>(16, 0.75f, true)
+    private val mdundoSearchCache =
+        LinkedHashMap<String, List<OnlineTrack>>(16, 0.75f, true)
     private val musicBrainzPreviewCache =
         LinkedHashMap<String, OnlineTrack>(16, 0.75f, true)
 
@@ -405,6 +429,73 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         loadOnlineTracks(_onlineQuery.value, forceRefresh = true)
     }
 
+    fun setMusicBrainzQuery(value: String) {
+        _musicBrainzQuery.value = value
+        musicBrainzRequestVersion += 1
+        musicBrainzSearchJob?.cancel()
+        musicBrainzSearchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            loadMusicBrainzTracks(value)
+        }
+    }
+
+    fun openMusicBrainzTracks(query: String? = null) {
+        if (query != null && query != _musicBrainzQuery.value) {
+            _musicBrainzQuery.value = query
+        }
+        val trimmed = _musicBrainzQuery.value.trim()
+        musicBrainzSearchJob?.cancel()
+        musicBrainzRequestVersion += 1
+        if (trimmed.isEmpty()) {
+            musicBrainzLoadedQuery = ""
+            _musicBrainzState.value = OnlineUiState(hasLoaded = true)
+            return
+        }
+        if (_musicBrainzState.value.hasLoaded &&
+            musicBrainzLoadedQuery == trimmed.lowercase(Locale.ROOT)
+        ) {
+            return
+        }
+        musicBrainzSearchJob = viewModelScope.launch {
+            loadMusicBrainzTracks(_musicBrainzQuery.value)
+        }
+    }
+
+    fun retryMusicBrainzTracks() {
+        musicBrainzSearchJob?.cancel()
+        loadMusicBrainzTracks(_musicBrainzQuery.value, forceRefresh = true)
+    }
+
+    fun setMdundoQuery(value: String) {
+        _mdundoQuery.value = value
+        mdundoRequestVersion += 1
+        mdundoSearchJob?.cancel()
+        mdundoSearchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            loadMdundoTracks(value)
+        }
+    }
+
+    fun openMdundoTracks(query: String? = null) {
+        if (query != null && query != _mdundoQuery.value) {
+            _mdundoQuery.value = query
+        }
+        mdundoSearchJob?.cancel()
+        mdundoRequestVersion += 1
+        loadMdundoTracks(_mdundoQuery.value)
+    }
+
+    fun submitMdundoSearch() {
+        mdundoSearchJob?.cancel()
+        mdundoRequestVersion += 1
+        loadMdundoTracks(_mdundoQuery.value)
+    }
+
+    fun retryMdundoTracks() {
+        mdundoSearchJob?.cancel()
+        loadMdundoTracks(_mdundoQuery.value, forceRefresh = true)
+    }
+
     fun loadMoreOnlineTracks() {
         val nextUrl = nextOnlinePageUrl ?: return
         if (_isLoadingMoreOnline.value || _onlineState.value.isLoading) return
@@ -490,7 +581,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _messages.tryEmit("Preview unavailable for this track")
             return
         }
-        val currentTracks = _onlineState.value.tracks
+        val currentTracks = if (track.isMdundoTrack) {
+            _mdundoState.value.tracks
+        } else {
+            _onlineState.value.tracks
+        }
         val tracks = if (currentTracks.any { it.id == track.id }) {
             currentTracks
         } else {
@@ -700,7 +795,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 var items = page.items
                 var nextUrl = page.next
                 if (trimmedQuery.isNotEmpty() && items.isEmpty()) {
-                    items = searchMusicBrainzFallback(trimmedQuery)
+                    items = searchMusicBrainzFallback(trimmedQuery, forceRefresh)
                     nextUrl = null
                     if (!isActive ||
                         requestVersion != onlineRequestVersion ||
@@ -748,21 +843,194 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun searchMusicBrainzFallback(query: String): List<OnlineTrack> {
-        val tracks = try {
-            searchMusicBrainzTracks(
-                client = musicBrainzClient,
-                query = query,
-                limit = DEFAULT_MUSICBRAINZ_LIMIT,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("DanielsMusicOnline", "Failed to search MusicBrainz", e)
-            return emptyList()
+    private fun loadMusicBrainzTracks(query: String, forceRefresh: Boolean = false) {
+        val requestVersion = ++musicBrainzRequestVersion
+        val trimmedQuery = query.trim()
+        val cacheKey = trimmedQuery.lowercase(Locale.ROOT)
+        if (trimmedQuery.isEmpty()) {
+            musicBrainzLoadedQuery = ""
+            _musicBrainzState.value = OnlineUiState(hasLoaded = true)
+            return
         }
-        return tracks.mapNotNull { track -> track.toOnlineTrack() }
+        if (forceRefresh) {
+            musicBrainzTrackCache.remove(cacheKey)
+        } else {
+            musicBrainzTrackCache[cacheKey]?.let { cached ->
+                musicBrainzLoadedQuery = cacheKey
+                _musicBrainzState.update { state ->
+                    state.copy(
+                        tracks = cached,
+                        isLoading = false,
+                        errorMessage = null,
+                        clientIdMissing = false,
+                        hasLoaded = true,
+                    )
+                }
+                return
+            }
+        }
+        _musicBrainzState.update { state ->
+            state.copy(
+                tracks = emptyList(),
+                isLoading = true,
+                errorMessage = null,
+                clientIdMissing = false,
+            )
+        }
+        musicBrainzSearchJob = viewModelScope.launch {
+            val tracks = try {
+                fetchMusicBrainzTracks(
+                    query = trimmedQuery,
+                    forceRefresh = forceRefresh,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("DanielsMusicOnline", "Failed to search MusicBrainz", e)
+                if (!isActive ||
+                    requestVersion != musicBrainzRequestVersion ||
+                    _musicBrainzQuery.value.trim() != trimmedQuery
+                ) {
+                    return@launch
+                }
+                _musicBrainzState.update { state ->
+                    state.copy(
+                        tracks = emptyList(),
+                        isLoading = false,
+                        errorMessage = "Couldn't load MusicBrainz tracks. Please try again.",
+                        hasLoaded = false,
+                    )
+                }
+                return@launch
+            }
+            if (!isActive ||
+                requestVersion != musicBrainzRequestVersion ||
+                _musicBrainzQuery.value.trim() != trimmedQuery
+            ) {
+                return@launch
+            }
+            musicBrainzLoadedQuery = cacheKey
+            _musicBrainzState.update { state ->
+                state.copy(
+                    tracks = tracks,
+                    isLoading = false,
+                    errorMessage = null,
+                    clientIdMissing = false,
+                    hasLoaded = true,
+                )
+            }
+        }
+    }
+
+    private fun loadMdundoTracks(query: String, forceRefresh: Boolean = false) {
+        val requestVersion = ++mdundoRequestVersion
+        val trimmedQuery = query.trim()
+        val cacheKey = trimmedQuery.lowercase(Locale.ROOT)
+        if (trimmedQuery.isEmpty()) {
+            _mdundoState.value = OnlineUiState(hasLoaded = true)
+            return
+        }
+        if (forceRefresh) {
+            mdundoSearchCache.remove(cacheKey)
+        } else {
+            mdundoSearchCache[cacheKey]?.let { cached ->
+                _mdundoState.update { state ->
+                    state.copy(
+                        tracks = cached,
+                        isLoading = false,
+                        errorMessage = null,
+                        clientIdMissing = false,
+                        hasLoaded = true,
+                    )
+                }
+                return
+            }
+        }
+        _mdundoState.update { state ->
+            state.copy(
+                tracks = emptyList(),
+                isLoading = true,
+                errorMessage = null,
+                clientIdMissing = false,
+            )
+        }
+        mdundoSearchJob = viewModelScope.launch {
+            val tracks = try {
+                searchMdundoTracks(
+                    client = mdundoClient,
+                    query = trimmedQuery,
+                    limit = DEFAULT_MDUNDO_LIMIT,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("DanielsMusicOnline", "Failed to search Mdundo", e)
+                if (!isActive ||
+                    requestVersion != mdundoRequestVersion ||
+                    _mdundoQuery.value.trim() != trimmedQuery
+                ) {
+                    return@launch
+                }
+                _mdundoState.update { state ->
+                    state.copy(
+                        tracks = emptyList(),
+                        isLoading = false,
+                        errorMessage = "Couldn't load Mdundo songs. Please try again.",
+                        hasLoaded = false,
+                    )
+                }
+                return@launch
+            }
+            if (!isActive ||
+                requestVersion != mdundoRequestVersion ||
+                _mdundoQuery.value.trim() != trimmedQuery
+            ) {
+                return@launch
+            }
+            mdundoSearchCache[cacheKey] = tracks
+            trimCache(mdundoSearchCache)
+            _mdundoState.update { state ->
+                state.copy(
+                    tracks = tracks,
+                    isLoading = false,
+                    errorMessage = null,
+                    clientIdMissing = false,
+                    hasLoaded = true,
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchMusicBrainzTracks(
+        query: String,
+        forceRefresh: Boolean = false,
+    ): List<OnlineTrack> {
+        val cacheKey = query.trim().lowercase(Locale.ROOT)
+        if (!forceRefresh) {
+            musicBrainzTrackCache[cacheKey]?.let { cached -> return cached }
+        }
+        val tracks = searchMusicBrainzTracks(
+            client = musicBrainzClient,
+            query = query,
+            limit = DEFAULT_MUSICBRAINZ_LIMIT,
+        )
+        val mapped = tracks.mapNotNull { track -> track.toOnlineTrack() }
             .distinctBy { track -> track.id }
+        musicBrainzTrackCache[cacheKey] = mapped
+        trimCache(musicBrainzTrackCache)
+        return mapped
+    }
+
+    private suspend fun searchMusicBrainzFallback(
+        query: String,
+        forceRefresh: Boolean = false,
+    ): List<OnlineTrack> = try {
+        fetchMusicBrainzTracks(query = query, forceRefresh = forceRefresh)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("DanielsMusicOnline", "Failed to search MusicBrainz", e)
+        emptyList()
     }
 
     private fun MusicBrainzTrack.toOnlineTrack(): OnlineTrack? {
@@ -1210,6 +1478,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         const val SEARCH_DEBOUNCE_MS = 400L
         const val DEFAULT_ONLINE_LIMIT = 25
         const val DEFAULT_MUSICBRAINZ_LIMIT = 10
+        const val DEFAULT_MDUNDO_LIMIT = 40
         const val MAX_SEARCH_CACHE_ENTRIES = 32
     }
 }

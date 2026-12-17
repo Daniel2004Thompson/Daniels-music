@@ -99,6 +99,10 @@ internal fun OnlineContent(
             message = when (source) {
                 OnlineSource.DEEZER ->
                     "No matching Deezer tracks found. Try another search or check YouTube, Mdundo or Audiomack below."
+                OnlineSource.MUSICBRAINZ ->
+                    "No matching MusicBrainz recordings found. Try another search or check YouTube, Mdundo or Audiomack below."
+                OnlineSource.MDUNDO ->
+                    "No matching Mdundo songs found. Try another search or check YouTube or Audiomack below."
             },
             actionLabel = "Clear search",
             onAction = onClearSearch,
@@ -110,6 +114,18 @@ internal fun OnlineContent(
                     onOpenAudiomack = onOpenAudiomack,
                 )
             },
+            colors = BrandColors.Lagoon,
+        )
+        state.tracks.isEmpty() && source == OnlineSource.MUSICBRAINZ -> OnlineMessageState(
+            icon = Icons.Rounded.Search,
+            title = "Search MusicBrainz",
+            message = "Type a song or artist to find recordings. Tapping a result plays a Deezer preview when available.",
+            colors = BrandColors.Lagoon,
+        )
+        state.tracks.isEmpty() && source == OnlineSource.MDUNDO -> OnlineMessageState(
+            icon = Icons.Rounded.Search,
+            title = "Search Mdundo",
+            message = "Type a song or artist to find songs on Mdundo.",
             colors = BrandColors.Lagoon,
         )
         state.tracks.isEmpty() -> OnlineMessageState(
@@ -202,8 +218,7 @@ private fun OnlineTrackList(
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 isDownloaded = track.id in downloadedIds,
-                canDownload = !track.downloadUrl.isNullOrBlank() ||
-                    track.audioUrl.isNotBlank(),
+                canDownload = !track.downloadUrl.isNullOrBlank(),
                 downloadProgress = downloadProgress[track.id],
                 onClick = { onTrackClick(track) },
                 onTogglePlayPause = onTogglePlayPause,

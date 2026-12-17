@@ -110,6 +110,7 @@ fun LibraryScreen(
     isLoadingMoreOnline: Boolean,
     downloadsCount: Int,
     onOpenOnline: () -> Unit,
+    onOpenMusicBrainz: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
@@ -170,6 +171,7 @@ fun LibraryScreen(
                     onOpenPlaylists = onOpenPlaylists,
                     downloadsCount = downloadsCount,
                     onOpenOnline = onOpenOnline,
+                    onOpenMusicBrainz = onOpenMusicBrainz,
                     onOpenDownloads = onOpenDownloads,
                 )
             },
@@ -287,6 +289,7 @@ private fun LibraryHeader(
     onOpenPlaylists: () -> Unit,
     downloadsCount: Int,
     onOpenOnline: () -> Unit,
+    onOpenMusicBrainz: () -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -535,7 +538,9 @@ private fun LibraryHeader(
         Spacer(Modifier.height(12.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QuickActionCard(
@@ -548,7 +553,7 @@ private fun LibraryHeader(
                 icon = Icons.Rounded.Public,
                 colors = BrandColors.Button,
                 onClick = onOpenOnline,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(154.dp),
             )
             QuickActionCard(
                 title = "Downloads",
@@ -560,7 +565,15 @@ private fun LibraryHeader(
                 icon = Icons.Rounded.Download,
                 colors = BrandColors.Lagoon,
                 onClick = onOpenDownloads,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(154.dp),
+            )
+            QuickActionCard(
+                title = "MusicBrainz",
+                subtitle = "Search recordings",
+                icon = Icons.Rounded.Public,
+                colors = BrandColors.Sunset,
+                onClick = onOpenMusicBrainz,
+                modifier = Modifier.width(154.dp),
             )
         }
     }
