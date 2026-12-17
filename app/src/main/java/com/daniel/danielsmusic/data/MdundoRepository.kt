@@ -9,9 +9,32 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.Locale
+import kotlin.math.abs
 
 private const val TAG = "DanielsMusicMdundo"
 private const val MDUNDO_SEARCH_URL = "https://play.mdundo.com/search-results"
+private const val MIN_FULL_AUDIO_MATCH_SCORE = 90
+private val matchNonWordRegex = Regex("[^\\p{L}\\p{N}]+")
+private val matchVariantRegex = Regex(
+    "(?i)\\b(remix|parody|cover|karaoke|instrumental|slowed|sped up|nightcore|" +
+        "mashup|bootleg|review|reaction|teaser|snippet|preview|trailer)\\b",
+)
+private val ignoredMatchTokens = setOf(
+    "the",
+    "a",
+    "an",
+    "feat",
+    "ft",
+    "featuring",
+    "and",
+    "with",
+    "by",
+    "official",
+    "audio",
+    "video",
+    "lyrics",
+    "music",
+)
 private const val MDUNDO_MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -52,6 +75,112 @@ suspend fun searchMdundoTracks(
 
     parseMdundoTracks(html, limit)
 }
+
+/**
+ * Searches Mdundo for a full-length song matching a MusicBrainz recording. This is kept
+ * separate from Deezer so MusicBrainz downloads use their own full-audio source.
+ */
+suspend fun findMdundoFullAudioMatch(
+    client: OkHttpClient,
+    artist: String,
+    title: String,
+    durationMs: Long = 0L,
+): OnlineTrack? {
+    val query = listOf(artist.trim(), title.trim())
+        .filter { value -> value.isNotEmpty() }
+        .joinToString(" ")
+    if (query.isEmpty()) return null
+    val candidates = searchMdundoTracks(
+        client = client,
+        query = query,
+        limit = 60,
+    )
+    return selectBestMdundoMatch(
+        candidates = candidates,
+        artist = artist,
+        title = title,
+        durationMs = durationMs,
+    )
+}
+
+private fun selectBestMdundoMatch(
+    candidates: List<OnlineTrack>,
+    artist: String,
+    title: String,
+    durationMs: Long,
+): OnlineTrack? {
+    val wantedArtistTokens = matchTokens(artist)
+    val wantedTitleTokens = matchTokens(title)
+    if (wantedArtistTokens.isEmpty() || wantedTitleTokens.isEmpty()) return null
+
+    val wantedArtistCompact = wantedArtistTokens.joinToString("")
+    val wantedTitleCompact = wantedTitleTokens.joinToString("")
+    val wantedText = "$artist $title"
+    val wantedHasVariant = matchVariantRegex.containsMatchIn(wantedText)
+
+    var bestTrack: OnlineTrack? = null
+    var bestScore = 0
+    for (track in candidates) {
+        if (track.audioUrl.isBlank()) continue
+        val candidateTitleTokens = matchTokens(track.name)
+        val candidateArtistTokens = matchTokens(track.artistName)
+        if (candidateTitleTokens.isEmpty() || candidateArtistTokens.isEmpty()) continue
+        val candidateText = "${track.name} ${track.artistName}"
+        if (!wantedHasVariant && matchVariantRegex.containsMatchIn(candidateText)) continue
+        if (durationMs > 0L && track.durationMs > 0L &&
+            abs(track.durationMs - durationMs) > 60_000L
+        ) {
+            continue
+        }
+
+        val candidateTitleCompact = candidateTitleTokens.joinToString("")
+        val candidateArtistCompact = candidateArtistTokens.joinToString("")
+
+        val titleExact = candidateTitleCompact == wantedTitleCompact
+        val titleContains = !titleExact && candidateTitleCompact.contains(wantedTitleCompact)
+        val titleCoverage =
+            wantedTitleTokens.count { token -> token in candidateTitleTokens }.toFloat() /
+                wantedTitleTokens.size
+        if (!titleExact && !titleContains && titleCoverage < 0.5f) continue
+
+        val artistCoverage =
+            wantedArtistTokens.count { token -> token in candidateArtistTokens }.toFloat() /
+                wantedArtistTokens.size
+        if (artistCoverage < 0.5f) continue
+        val artistInCandidate = wantedArtistTokens.all { token -> token in candidateArtistTokens }
+
+        var score = when {
+            titleExact -> 100
+            titleContains -> 70
+            else -> (40 * titleCoverage).toInt()
+        }
+        score += when {
+            candidateArtistCompact == wantedArtistCompact -> 60
+            artistInCandidate -> 45
+            else -> (20 * artistCoverage).toInt()
+        }
+        if (durationMs > 0L && track.durationMs > 0L) {
+            val differenceMs = abs(track.durationMs - durationMs)
+            score += when {
+                differenceMs <= 5_000L -> 25
+                differenceMs <= 15_000L -> 12
+                else -> 0
+            }
+        }
+        if (score > bestScore) {
+            bestScore = score
+            bestTrack = track
+        }
+    }
+    return bestTrack?.takeIf { bestScore >= MIN_FULL_AUDIO_MATCH_SCORE }
+}
+
+private fun matchTokens(value: String): List<String> =
+    value.lowercase(Locale.ROOT)
+        .replace(matchNonWordRegex, " ")
+        .trim()
+        .split(' ')
+        .filter { token -> token.isNotEmpty() && token !in ignoredMatchTokens }
 
 private fun parseMdundoTracks(html: String, limit: Int): List<OnlineTrack> {
     val tracks = mutableListOf<OnlineTrack>()

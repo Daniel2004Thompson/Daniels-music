@@ -26,6 +26,7 @@ import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
 import com.daniel.danielsmusic.data.canDownload
 import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
+import com.daniel.danielsmusic.data.findMdundoFullAudioMatch
 import com.daniel.danielsmusic.data.hasAudioPermission
 import com.daniel.danielsmusic.data.isMdundoTrack
 import com.daniel.danielsmusic.data.isMusicBrainzTrack
@@ -1164,25 +1165,30 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 var downloadTrack = track
                 var downloadUrl = track.downloadUrl.orEmpty()
                 if (track.isMusicBrainzTrack) {
-                    // MusicBrainz only provides metadata, so download the resolved Deezer preview.
-                    val match = findDeezerMatch(track)
-                    val matchTrackId = match?.let { matched -> DeezerRepository.trackIdOf(matched) }
-                    if (match == null || matchTrackId == null) {
-                        _messages.tryEmit("Preview unavailable")
-                        return@launch
+                    // MusicBrainz has no audio files, so resolve a full song from Mdundo
+                    // instead of downloading a Deezer preview.
+                    val match = try {
+                        findMdundoFullAudioMatch(
+                            client = mdundoClient,
+                            artist = track.artistName,
+                            title = track.name,
+                            durationMs = track.durationMs,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(
+                            "DanielsMusicOnline",
+                            "Failed to find full audio for MusicBrainz track",
+                            e,
+                        )
+                        null
                     }
-                    val resolved = deezerRepository.getTrack(
-                        trackId = matchTrackId,
-                        forceRefresh = true,
-                    )
-                    val resolveError = resolved.exceptionOrNull()
-                    if (resolveError is CancellationException) throw resolveError
-                    val freshTrack = resolved.getOrNull()
-                    downloadUrl = freshTrack?.audioUrl?.takeIf { it.isNotBlank() }
-                        ?: match.audioUrl.takeIf { it.isNotBlank() }
+                    downloadUrl = match?.downloadUrl?.takeIf { it.isNotBlank() }
+                        ?: match?.audioUrl?.takeIf { it.isNotBlank() }
                         ?: ""
                     if (downloadUrl.isBlank()) {
-                        _messages.tryEmit("Preview unavailable")
+                        _messages.tryEmit("Full audio unavailable for this track")
                         return@launch
                     }
                 } else if (deezerTrackId != null) {
@@ -1244,7 +1250,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         _messages.tryEmit(
-                            if (track.isMdundoTrack) {
+                            if (track.isMdundoTrack || track.isMusicBrainzTrack) {
                                 "Downloaded to Music"
                             } else {
                                 "Downloaded preview to Music"
