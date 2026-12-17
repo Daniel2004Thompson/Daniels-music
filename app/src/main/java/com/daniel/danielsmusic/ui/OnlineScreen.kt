@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -44,8 +43,8 @@ import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * Full-screen online streaming page for Jamendo and Audius. Tracks can be streamed with the
- * visible play button, and downloaded when the source allows it.
+ * Full-screen online streaming page for Deezer previews. Tracks can be streamed with the
+ * visible play button; full songs are not available from the public Deezer API.
  */
 @Composable
 fun OnlineScreen(
@@ -55,6 +54,8 @@ fun OnlineScreen(
     downloadedIds: Set<String>,
     downloadProgress: Map<String, Float>,
     playerState: PlayerUiState,
+    hasMoreOnline: Boolean,
+    isLoadingMoreOnline: Boolean,
     onBack: () -> Unit,
     onSourceChange: (OnlineSource) -> Unit,
     onQueryChange: (String) -> Unit,
@@ -62,6 +63,7 @@ fun OnlineScreen(
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
+    onLoadMoreOnline: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
@@ -99,7 +101,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Search Jamendo and Audius, or open Mdundo",
+                                text = "Search Deezer previews, or open Mdundo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -130,7 +132,7 @@ fun OnlineScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = "Search online tracks by name or artist",
+                                text = "Search Deezer tracks by name or artist",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         },
@@ -184,11 +186,7 @@ fun OnlineScreen(
                             PillChip(
                                 label = onlineSource.label,
                                 selected = onlineSource == source,
-                                icon = if (onlineSource == OnlineSource.JAMENDO) {
-                                    Icons.Rounded.Public
-                                } else {
-                                    Icons.Rounded.MusicNote
-                                },
+                                icon = Icons.Rounded.Public,
                                 onClick = { onSourceChange(onlineSource) },
                                 modifier = Modifier.weight(1f),
                                 horizontalPadding = 8.dp,
@@ -230,11 +228,14 @@ fun OnlineScreen(
                     currentSongId = playerState.currentSongId,
                     isPlaying = playerState.isPlaying,
                     isBuffering = playerState.isBuffering,
+                    hasMore = hasMoreOnline,
+                    isLoadingMore = isLoadingMoreOnline,
                     onTrackClick = onTrackClick,
                     onTogglePlayPause = onTogglePlayPause,
                     onDownload = onDownload,
                     onRetry = onRetry,
                     onClearSearch = { onQueryChange("") },
+                    onLoadMore = onLoadMoreOnline,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
                 )

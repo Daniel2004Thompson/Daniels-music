@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -62,11 +63,14 @@ internal fun OnlineContent(
     currentSongId: Long?,
     isPlaying: Boolean,
     isBuffering: Boolean,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
     onClearSearch: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
 ) {
@@ -74,8 +78,8 @@ internal fun OnlineContent(
     when {
         state.clientIdMissing -> OnlineMessageState(
             icon = Icons.Rounded.MusicOff,
-            title = "Jamendo unavailable",
-            message = "This build doesn't include a Jamendo client ID. You can still use Audius in Stream Online, or set JAMENDO_CLIENT_ID when building.",
+            title = "Deezer unavailable",
+            message = "Online music streaming is unavailable in this build.",
             colors = BrandColors.Sunset,
         )
         state.isLoading -> OnlineLoadingState()
@@ -91,10 +95,8 @@ internal fun OnlineContent(
             icon = Icons.Rounded.Search,
             title = "No matching tracks",
             message = when (source) {
-                OnlineSource.JAMENDO ->
-                    "Jamendo only hosts independent and Creative Commons music, so mainstream songs may not be available here. Try Audius, YouTube, or Mdundo below."
-                OnlineSource.AUDIUS ->
-                    "No matching Audius tracks. Audius features independent artists, remixes, and artist-uploaded music. Try another search, YouTube, or Mdundo below."
+                OnlineSource.DEEZER ->
+                    "No matching Deezer tracks found. Try another search or check YouTube/Mdundo below."
             },
             actionLabel = "Clear search",
             onAction = onClearSearch,
@@ -124,9 +126,12 @@ internal fun OnlineContent(
             currentSongId = currentSongId,
             isPlaying = isPlaying,
             isBuffering = isBuffering,
+            hasMore = hasMore,
+            isLoadingMore = isLoadingMore,
             onTrackClick = onTrackClick,
             onTogglePlayPause = onTogglePlayPause,
             onDownload = onDownload,
+            onLoadMore = onLoadMore,
             onLicenseClick = { url -> openExternalUrl(context, url) },
             onOpenYouTube = onOpenYouTube,
             onOpenMdundo = onOpenMdundo,
@@ -144,10 +149,13 @@ private fun OnlineTrackList(
     currentSongId: Long?,
     isPlaying: Boolean,
     isBuffering: Boolean,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onLicenseClick: (String) -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
 ) {
@@ -196,6 +204,32 @@ private fun OnlineTrackList(
                 onLicenseClick = onLicenseClick,
             )
         }
+
+        if (hasMore) {
+            item(key = "online-load-more") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isLoadingMore) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = BrandColors.Magenta,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        PillChip(
+                            label = "Load more",
+                            selected = false,
+                            icon = Icons.Rounded.Refresh,
+                            onClick = onLoadMore,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -216,6 +250,7 @@ private fun OnlineTrackRow(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     val licenseUrl = track.licenseCcurl
+    val canPlay = track.audioUrl.isNotBlank()
 
     Box(
         modifier = Modifier
@@ -235,7 +270,7 @@ private fun OnlineTrackRow(
                     Modifier.background(scheme.surfaceContainer.copy(alpha = 0.55f))
                 },
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = canPlay, onClick = onClick)
             .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(
@@ -269,13 +304,21 @@ private fun OnlineTrackRow(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = track.licenseLabel,
+                    text = if (canPlay) track.licenseLabel else "Preview unavailable",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (licenseUrl != null) scheme.primary else scheme.onSurfaceVariant,
-                    textDecoration = if (licenseUrl != null) TextDecoration.Underline else null,
+                    color = if (licenseUrl != null && canPlay) {
+                        scheme.primary
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                    textDecoration = if (licenseUrl != null && canPlay) {
+                        TextDecoration.Underline
+                    } else {
+                        null
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (licenseUrl != null) {
+                    modifier = if (licenseUrl != null && canPlay) {
                         Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable { onLicenseClick(licenseUrl) }
@@ -325,7 +368,10 @@ private fun OnlineTrackRow(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(brandBrush())
-                        .clickable(onClick = if (isCurrent) onTogglePlayPause else onClick),
+                        .clickable(
+                            enabled = canPlay,
+                            onClick = if (isCurrent) onTogglePlayPause else onClick,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isCurrent && isBuffering) {
@@ -341,12 +387,12 @@ private fun OnlineTrackRow(
                             } else {
                                 Icons.Rounded.PlayArrow
                             },
-                            contentDescription = if (isCurrent && isPlaying) {
-                                "Pause ${track.name}"
-                            } else {
-                                "Stream ${track.name}"
+                            contentDescription = when {
+                                !canPlay -> "Preview unavailable for ${track.name}"
+                                isCurrent && isPlaying -> "Pause ${track.name}"
+                                else -> "Stream ${track.name}"
                             },
-                            tint = Color.White,
+                            tint = Color.White.copy(alpha = if (canPlay) 1f else 0.45f),
                             modifier = Modifier.size(19.dp),
                         )
                     }

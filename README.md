@@ -13,7 +13,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Online streaming** — browse and search Jamendo's Creative Commons catalog and Audius artist uploads, with downloads when the artist or license allows it.
+- **Online streaming** — browse and search Deezer tracks with 30-second previews and album art; liked songs and playlists keep their metadata offline.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Mdundo** — search and stream official African music from Mdundo's mobile site inside the app. Playback stays in-app; downloads use Mdundo's official link in your browser.
 - **Sharing** — send any song to another app with a single tap.
@@ -51,8 +51,8 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── Playlist.kt              # Playlist model
 │   ├── PermissionUtils.kt       # Audio permission helpers (API-level aware)
 │   ├── MusicRepository.kt       # MediaStore song query
-│   ├── JamendoRepository.kt     # Jamendo online search and streaming
-│   ├── AudiusRepository.kt      # Audius online search and streaming
+│   ├── DeezerRepository.kt      # Deezer public API search, charts, and previews
+│   ├── OnlineTrack.kt           # Online track model and Deezer source
 │   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   └── ArtworkLoader.kt         # Embedded album art loading and cache

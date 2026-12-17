@@ -36,7 +36,13 @@ class SongMetadataStore(context: Context) {
 
     val downloadedOnlineTracks: Flow<List<OnlineTrack>> =
         appContext.songMetadataDataStore.data.map { preferences ->
-            parseDownloadedOnlineTracks(preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS])
+            parseOnlineTracks(preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS])
+        }
+
+    /** Deezer tracks that were played/favorited so likes and playlists can show them offline. */
+    val savedOnlineTracks: Flow<List<OnlineTrack>> =
+        appContext.songMetadataDataStore.data.map { preferences ->
+            parseOnlineTracks(preferences[KEY_SAVED_ONLINE_TRACKS])
         }
 
     suspend fun loadFolderUris(): List<String> =
@@ -67,14 +73,25 @@ class SongMetadataStore(context: Context) {
     suspend fun saveDownloadedOnlineTrack(track: OnlineTrack) {
         if (track.id.isBlank()) return
         appContext.songMetadataDataStore.edit { preferences ->
-            val current = parseDownloadedOnlineTracks(
+            val current = parseOnlineTracks(
                 preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS],
             )
             val updated = listOf(track) + current.filterNot { existing ->
                 existing.id == track.id
             }
             preferences[KEY_DOWNLOADED_ONLINE_TRACK_DETAILS] =
-                encodeDownloadedOnlineTracks(updated)
+                encodeOnlineTracks(updated)
+        }
+    }
+
+    suspend fun saveOnlineTrack(track: OnlineTrack) {
+        if (track.id.isBlank()) return
+        appContext.songMetadataDataStore.edit { preferences ->
+            val current = parseOnlineTracks(preferences[KEY_SAVED_ONLINE_TRACKS])
+            val updated = listOf(track) + current.filterNot { existing ->
+                existing.id == track.id
+            }
+            preferences[KEY_SAVED_ONLINE_TRACKS] = encodeOnlineTracks(updated)
         }
     }
 
@@ -96,7 +113,7 @@ class SongMetadataStore(context: Context) {
         }
     }
 
-    private fun parseDownloadedOnlineTracks(raw: String?): List<OnlineTrack> {
+    private fun parseOnlineTracks(raw: String?): List<OnlineTrack> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
@@ -127,7 +144,7 @@ class SongMetadataStore(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    private fun encodeDownloadedOnlineTracks(tracks: List<OnlineTrack>): String {
+    private fun encodeOnlineTracks(tracks: List<OnlineTrack>): String {
         val array = JSONArray()
         tracks.forEach { track ->
             array.put(
@@ -203,5 +220,6 @@ class SongMetadataStore(context: Context) {
         val KEY_DOWNLOADED_ONLINE_TRACKS = stringPreferencesKey("downloaded_online_tracks")
         val KEY_DOWNLOADED_ONLINE_TRACK_DETAILS =
             stringPreferencesKey("downloaded_online_track_details")
+        val KEY_SAVED_ONLINE_TRACKS = stringPreferencesKey("saved_online_tracks")
     }
 }

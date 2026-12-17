@@ -47,6 +47,12 @@ class PlayerConnection(
     private var pendingAction: ((MediaController) -> Unit)? = null
     private var released = false
 
+    /**
+     * Lets the owner refresh an expiring preview URL and retry before the player skips the
+     * failed track. Return true when a retry was started.
+     */
+    var playbackErrorHandler: ((String?) -> Boolean)? = null
+
     private var playbackSpeed: Float = initialSpeed.coerceIn(0.5f, 2f)
     private var sleepTimerEndsAtElapsedMs: Long? = null
     private var currentVolume: Float = 1f
@@ -62,6 +68,14 @@ class PlayerConnection(
                 "Playback error (${error.errorCode}): ${error.message}",
                 error,
             )
+            val mediaId = controller?.currentMediaItem?.mediaId
+                ?: _state.value.currentSongId?.toString()
+            val handled = runCatching { playbackErrorHandler?.invoke(mediaId) }
+                .getOrNull() == true
+            if (handled) {
+                controller?.pause()
+                return
+            }
             val networkError = error.errorCode ==
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT

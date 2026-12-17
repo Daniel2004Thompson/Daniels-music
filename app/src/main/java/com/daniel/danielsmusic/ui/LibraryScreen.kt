@@ -106,6 +106,8 @@ fun LibraryScreen(
     onlineQuery: String,
     downloadedOnlineIds: Set<String>,
     onlineDownloadProgress: Map<String, Float>,
+    onlineHasMore: Boolean,
+    isLoadingMoreOnline: Boolean,
     downloadsCount: Int,
     onOpenOnline: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -116,6 +118,7 @@ fun LibraryScreen(
     onOnlineTrackClick: (OnlineTrack) -> Unit,
     onDownloadOnlineTrack: (OnlineTrack) -> Unit,
     onRetryOnline: () -> Unit,
+    onLoadMoreOnline: () -> Unit,
     onSortModeChange: (SortMode) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -195,11 +198,14 @@ fun LibraryScreen(
                         currentSongId = playerState.currentSongId,
                         isPlaying = playerState.isPlaying,
                         isBuffering = playerState.isBuffering,
+                        hasMore = onlineHasMore,
+                        isLoadingMore = isLoadingMoreOnline,
                         onTrackClick = onOnlineTrackClick,
                         onTogglePlayPause = onTogglePlayPause,
                         onDownload = onDownloadOnlineTrack,
                         onRetry = onRetryOnline,
                         onClearSearch = { onOnlineQueryChange("") },
+                        onLoadMore = onLoadMoreOnline,
                         onOpenYouTube = onOpenYouTube,
                         onOpenMdundo = onOpenMdundo,
                     )
@@ -405,7 +411,7 @@ private fun LibraryHeader(
             placeholder = {
                 Text(
                     text = if (libraryFilter == LibraryFilter.ONLINE) {
-                        "Search online tracks by name or artist"
+                        "Search Deezer tracks by name or artist"
                     } else {
                         "Search songs, artists, albums"
                     },
@@ -535,7 +541,7 @@ private fun LibraryHeader(
                 subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
                     "Popular & search"
                 } else {
-                    "Jamendo & Audius"
+                    "Deezer previews"
                 },
                 icon = Icons.Rounded.Public,
                 colors = BrandColors.Button,

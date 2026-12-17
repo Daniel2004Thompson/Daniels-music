@@ -18,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.audioPermission
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
 import kotlinx.coroutines.flow.collect
@@ -39,17 +38,14 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
-    val audiusState by viewModel.audiusState.collectAsStateWithLifecycle()
     val onlineSource by viewModel.onlineSource.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
+    val onlineHasMore by viewModel.onlineHasMore.collectAsStateWithLifecycle()
+    val isLoadingMoreOnline by viewModel.isLoadingMoreOnline.collectAsStateWithLifecycle()
     val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
     val downloadedOnlineTracks by viewModel.downloadedOnlineTracks.collectAsStateWithLifecycle()
     val onlineDownloadProgress by viewModel.onlineDownloadProgress.collectAsStateWithLifecycle()
-    val selectedOnlineState = if (onlineSource == OnlineSource.AUDIUS) {
-        audiusState
-    } else {
-        onlineState
-    }
+    val selectedOnlineState = onlineState
 
     val context = LocalContext.current
 
@@ -246,6 +242,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             downloadedIds = downloadedOnlineIds,
             downloadProgress = onlineDownloadProgress,
             playerState = playerState,
+            hasMoreOnline = onlineHasMore,
+            isLoadingMoreOnline = isLoadingMoreOnline,
             onBack = { showOnline = false },
             onSourceChange = viewModel::setOnlineSource,
             onQueryChange = viewModel::setOnlineQuery,
@@ -253,6 +251,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onTogglePlayPause = viewModel::togglePlayPause,
             onDownload = viewModel::downloadOnlineTrack,
             onRetry = viewModel::retryOnlineTracks,
+            onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
@@ -291,6 +290,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onlineQuery = onlineQuery,
             downloadedOnlineIds = downloadedOnlineIds,
             onlineDownloadProgress = onlineDownloadProgress,
+            onlineHasMore = onlineHasMore,
+            isLoadingMoreOnline = isLoadingMoreOnline,
             downloadsCount = downloadedOnlineTracks.size,
             onOpenOnline = { showOnline = true },
             onOpenDownloads = { showDownloads = true },
@@ -301,6 +302,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOnlineTrackClick = viewModel::playOnlineTrack,
             onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
             onRetryOnline = viewModel::retryOnlineTracks,
+            onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
             onSortModeChange = viewModel::setSortMode,
             onFilterChange = viewModel::setLibraryFilter,
             onThemeModeChange = viewModel::setThemeMode,

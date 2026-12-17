@@ -6,10 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val jamendoClientId = (System.getenv("JAMENDO_CLIENT_ID") ?: "")
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-
 android {
     namespace = "com.daniel.danielsmusic"
     compileSdk = 35
@@ -18,9 +14,8 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "5.2.0"
-        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoClientId\"")
+        versionCode = 14
+        versionName = "5.3.0"
     }
 
     buildTypes {

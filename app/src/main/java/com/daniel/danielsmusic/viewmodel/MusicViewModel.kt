@@ -6,11 +6,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.daniel.danielsmusic.BuildConfig
-import com.daniel.danielsmusic.data.AudiusRepository
+import com.daniel.danielsmusic.data.DeezerRepository
 import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
-import com.daniel.danielsmusic.data.JamendoRepository
 import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
 import com.daniel.danielsmusic.data.MusicRepository
@@ -56,8 +54,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = LibraryPreferences(application.applicationContext)
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
-    private val jamendoRepository = JamendoRepository(BuildConfig.JAMENDO_CLIENT_ID)
-    private val audiusRepository = AudiusRepository()
+    private val deezerRepository = DeezerRepository()
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -68,14 +65,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _baseSongs = MutableStateFlow<List<Song>>(emptyList())
     private val _customNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _savedOnlineTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
     val allSongs: StateFlow<List<Song>> = combine(
         _baseSongs,
         _customNames,
-    ) { baseSongs, customNames ->
-        baseSongs.map { song ->
+        _savedOnlineTracks,
+    ) { baseSongs, customNames, savedOnlineTracks ->
+        val localSongs = baseSongs.map { song ->
             val customName = customNames[song.uri.toString()]
             if (customName.isNullOrBlank()) song else song.copy(title = customName)
         }
+        val localIds = localSongs.mapTo(HashSet()) { song -> song.id }
+        val onlineSongs = savedOnlineTracks.map { track ->
+            val song = track.toSong()
+            val customName = customNames[song.uri.toString()]
+            if (customName.isNullOrBlank()) song else song.copy(title = customName)
+        }.filterNot { song -> song.id in localIds }
+        localSongs + onlineSongs
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -112,19 +118,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
-    private val _onlineState = MutableStateFlow(
-        OnlineUiState(clientIdMissing = !jamendoRepository.hasClientId),
-    )
+    private val _onlineState = MutableStateFlow(OnlineUiState())
     val onlineState: StateFlow<OnlineUiState> = _onlineState.asStateFlow()
 
-    private val _audiusState = MutableStateFlow(OnlineUiState())
-    val audiusState: StateFlow<OnlineUiState> = _audiusState.asStateFlow()
-
-    private val _onlineSource = MutableStateFlow(OnlineSource.JAMENDO)
+    private val _onlineSource = MutableStateFlow(OnlineSource.DEEZER)
     val onlineSource: StateFlow<OnlineSource> = _onlineSource.asStateFlow()
 
     private val _onlineQuery = MutableStateFlow("")
     val onlineQuery: StateFlow<String> = _onlineQuery.asStateFlow()
+
+    private val _onlineHasMore = MutableStateFlow(false)
+    val onlineHasMore: StateFlow<Boolean> = _onlineHasMore.asStateFlow()
+
+    private val _isLoadingMoreOnline = MutableStateFlow(false)
+    val isLoadingMoreOnline: StateFlow<Boolean> = _isLoadingMoreOnline.asStateFlow()
 
     private val _downloadedOnlineIds = MutableStateFlow<Set<String>>(emptySet())
     val downloadedOnlineIds: StateFlow<Set<String>> = _downloadedOnlineIds.asStateFlow()
@@ -187,12 +194,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private var loadJob: Job? = null
     private var onlineLoadJob: Job? = null
+    private var onlineLoadMoreJob: Job? = null
     private var onlineSearchJob: Job? = null
-    private var audiusLoadJob: Job? = null
-    private var audiusSearchJob: Job? = null
+    private var deezerPlayJob: Job? = null
     private var pendingDownloadTrack: OnlineTrack? = null
+    private var nextOnlinePageUrl: String? = null
+    private var retriedDeezerSongId: Long? = null
+    private var lastPlayedSongs: List<Song> = emptyList()
+    private val recentOnlineTracksBySongId = mutableMapOf<Long, OnlineTrack>()
 
     init {
+        playerConnection.playbackErrorHandler = { mediaId ->
+            handleDeezerPlaybackError(mediaId)
+        }
         viewModelScope.launch {
             metadataStore.customNames
                 .catch { emit(emptyMap<String, String>()) }
@@ -209,12 +223,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 .collect { tracks -> _downloadedOnlineTracks.value = tracks }
         }
         viewModelScope.launch {
+            metadataStore.savedOnlineTracks
+                .catch { emit(emptyList<OnlineTrack>()) }
+                .collect { tracks ->
+                    _savedOnlineTracks.value = tracks
+                    tracks.forEach { track ->
+                        recentOnlineTracksBySongId[onlineSongId(track.id)] = track
+                    }
+                }
+        }
+        viewModelScope.launch {
             playerConnection.messages.collect { message -> _messages.emit(message) }
         }
         if (_hasPermission.value) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureCurrentOnlineLoaded()
+                ensureOnlineLoaded()
             }
         }
         viewModelScope.launch {
@@ -236,7 +260,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (granted) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureCurrentOnlineLoaded()
+                ensureOnlineLoaded()
             }
         } else {
             clearLibrary()
@@ -249,7 +273,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (granted) {
             loadSongs()
             if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureCurrentOnlineLoaded()
+                ensureOnlineLoaded()
             }
         } else {
             clearLibrary()
@@ -334,29 +358,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _libraryFilter.value = filter
         preferences.saveLibraryFilter(filter)
         if (filter == LibraryFilter.ONLINE) {
-            ensureCurrentOnlineLoaded()
+            ensureOnlineLoaded()
         }
     }
 
     fun setOnlineQuery(value: String) {
         _onlineQuery.value = value
-        when (_onlineSource.value) {
-            OnlineSource.JAMENDO -> {
-                if (!jamendoRepository.hasClientId) return
-                if (_onlineState.value.clientIdMissing) return
-                onlineSearchJob?.cancel()
-                onlineSearchJob = viewModelScope.launch {
-                    delay(400L)
-                    loadOnlineTracks(value)
-                }
-            }
-            OnlineSource.AUDIUS -> {
-                audiusSearchJob?.cancel()
-                audiusSearchJob = viewModelScope.launch {
-                    delay(400L)
-                    loadAudiusTracks(value)
-                }
-            }
+        onlineSearchJob?.cancel()
+        onlineSearchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            loadOnlineTracks(value)
         }
     }
 
@@ -364,21 +375,58 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (_onlineSource.value == source) return
         _onlineSource.value = source
         onlineSearchJob?.cancel()
-        audiusSearchJob?.cancel()
-        when (source) {
-            OnlineSource.JAMENDO -> loadOnlineTracks(_onlineQuery.value)
-            OnlineSource.AUDIUS -> loadAudiusTracks(_onlineQuery.value)
-        }
+        loadOnlineTracks(_onlineQuery.value)
     }
 
     fun openOnlineTracks() {
-        ensureCurrentOnlineLoaded()
+        ensureOnlineLoaded()
     }
 
     fun retryOnlineTracks() {
-        when (_onlineSource.value) {
-            OnlineSource.JAMENDO -> loadOnlineTracks(_onlineQuery.value)
-            OnlineSource.AUDIUS -> loadAudiusTracks(_onlineQuery.value)
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
+    fun loadMoreOnlineTracks() {
+        val nextUrl = nextOnlinePageUrl ?: return
+        if (_isLoadingMoreOnline.value || _onlineState.value.isLoading) return
+        _isLoadingMoreOnline.value = true
+        onlineLoadMoreJob?.cancel()
+        onlineLoadMoreJob = viewModelScope.launch {
+            try {
+                deezerRepository.loadNextTracks(nextUrl)
+                    .onSuccess { page ->
+                        nextOnlinePageUrl = page.next
+                        _onlineHasMore.value = page.next != null
+                        _onlineState.update { state ->
+                            val existingIds = state.tracks.mapTo(HashSet()) { it.id }
+                            state.copy(
+                                tracks = state.tracks + page.items.filterNot { track ->
+                                    track.id in existingIds
+                                },
+                                isLoading = false,
+                                errorMessage = null,
+                                hasLoaded = true,
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Log.e(
+                            "DanielsMusicOnline",
+                            "Failed to load more Deezer tracks",
+                            error,
+                        )
+                        val message = if (error is NoInternetException) {
+                            "No internet connection. Couldn't load more tracks."
+                        } else {
+                            "Couldn't load more Deezer tracks."
+                        }
+                        _messages.tryEmit(message)
+                    }
+            } finally {
+                _isLoadingMoreOnline.value = false
+            }
         }
     }
 
@@ -401,19 +449,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playOnlineTrack(track: OnlineTrack) {
-        val currentTracks = when (_onlineSource.value) {
-            OnlineSource.JAMENDO -> _onlineState.value.tracks
-            OnlineSource.AUDIUS -> _audiusState.value.tracks
+        if (track.audioUrl.isBlank()) {
+            _messages.tryEmit("Preview unavailable for this track")
+            return
         }
+        val currentTracks = _onlineState.value.tracks
         val tracks = if (currentTracks.any { it.id == track.id }) {
             currentTracks
         } else {
             listOf(track)
         }
-        val queue = tracks.map { onlineTrack -> onlineTrack.toSong() }
-        val selectedId = onlineSongId(track.id)
-        val selected = queue.firstOrNull { song -> song.id == selectedId } ?: queue.first()
-        playerConnection.play(queue, selected)
+        val rawTrackId = DeezerRepository.trackIdOf(track)
+        if (rawTrackId == null) {
+            val queue = tracks.map { onlineTrack -> onlineTrack.toSong() }
+            val selectedId = onlineSongId(track.id)
+            val selected = queue.firstOrNull { song -> song.id == selectedId } ?: queue.first()
+            startPlayback(queue, selected)
+            return
+        }
+        retriedDeezerSongId = null
+        deezerPlayJob?.cancel()
+        deezerPlayJob = viewModelScope.launch {
+            val resolved = deezerRepository.getTrack(
+                trackId = rawTrackId,
+                largeArtwork = true,
+            ).getOrNull() ?: track
+            if (!isActive) return@launch
+            if (resolved.audioUrl.isBlank()) {
+                _messages.tryEmit("Preview unavailable for this track")
+                return@launch
+            }
+            val resolvedSongId = onlineSongId(resolved.id)
+            tracks.forEach { onlineTrack ->
+                recentOnlineTracksBySongId[onlineSongId(onlineTrack.id)] = onlineTrack
+            }
+            recentOnlineTracksBySongId[resolvedSongId] = resolved
+            persistOnlineTrack(resolved)
+            val queue = tracks.map { onlineTrack ->
+                if (onlineTrack.id == resolved.id) resolved else onlineTrack
+            }.map { onlineTrack -> onlineTrack.toSong() }
+            val selected = queue.firstOrNull { song -> song.id == resolvedSongId }
+                ?: queue.firstOrNull()
+                ?: return@launch
+            lastPlayedSongs = queue
+            playerConnection.play(queue, selected)
+        }
     }
 
     fun downloadOnlineTrack(track: OnlineTrack) {
@@ -449,31 +529,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         startOnlineDownload(track, downloadUrl)
     }
 
-    private fun ensureCurrentOnlineLoaded() {
-        when (_onlineSource.value) {
-            OnlineSource.JAMENDO -> ensureOnlineLoaded()
-            OnlineSource.AUDIUS -> ensureAudiusLoaded()
-        }
-    }
-
     private fun ensureOnlineLoaded() {
         val state = _onlineState.value
-        if (state.clientIdMissing || state.isLoading || state.hasLoaded) return
+        if (state.isLoading || state.hasLoaded) return
         loadOnlineTracks(_onlineQuery.value)
     }
 
-    private fun ensureAudiusLoaded() {
-        val state = _audiusState.value
-        if (state.isLoading || state.hasLoaded) return
-        loadAudiusTracks(_onlineQuery.value)
-    }
-
     private fun loadOnlineTracks(query: String) {
-        if (!jamendoRepository.hasClientId) {
-            _onlineState.value = OnlineUiState(clientIdMissing = true)
-            return
-        }
         onlineLoadJob?.cancel()
+        onlineLoadMoreJob?.cancel()
+        _isLoadingMoreOnline.value = false
+        nextOnlinePageUrl = null
+        _onlineHasMore.value = false
         _onlineState.update { state ->
             state.copy(
                 tracks = emptyList(),
@@ -483,12 +550,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         onlineLoadJob = viewModelScope.launch {
-            val result = jamendoRepository.loadTracks(query)
+            val trimmedQuery = query.trim()
+            val result = if (trimmedQuery.isEmpty()) {
+                deezerRepository.getChartTracks(limit = DEFAULT_ONLINE_LIMIT)
+            } else {
+                deezerRepository.searchTracks(
+                    query = trimmedQuery,
+                    limit = DEFAULT_ONLINE_LIMIT,
+                )
+            }
             result
-                .onSuccess { tracks ->
+                .onSuccess { page ->
+                    nextOnlinePageUrl = page.next
+                    _onlineHasMore.value = page.next != null
                     _onlineState.update { state ->
                         state.copy(
-                            tracks = tracks,
+                            tracks = page.items,
                             isLoading = false,
                             errorMessage = null,
                             hasLoaded = true,
@@ -497,11 +574,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    Log.e("DanielsMusicOnline", "Failed to load Jamendo tracks", error)
+                    Log.e("DanielsMusicOnline", "Failed to load Deezer tracks", error)
                     val baseMessage = when (error) {
                         is NoInternetException ->
                             "No internet connection. Check your connection and try again."
-                        else -> "Couldn't load online tracks. Please try again."
+                        else -> "Couldn't load Deezer tracks. Please try again."
                     }
                     val detail = error.message?.takeIf {
                         error !is NoInternetException && it.isNotBlank()
@@ -519,51 +596,94 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadAudiusTracks(query: String) {
-        audiusLoadJob?.cancel()
-        _audiusState.update { state ->
-            state.copy(
-                tracks = emptyList(),
-                isLoading = true,
-                errorMessage = null,
-                clientIdMissing = false,
+    private fun handleDeezerPlaybackError(mediaId: String?): Boolean {
+        val songId = mediaId?.toLongOrNull() ?: return false
+        val track = findOnlineTrackBySongId(songId) ?: return false
+        val rawTrackId = DeezerRepository.trackIdOf(track) ?: return false
+        if (retriedDeezerSongId == songId) return false
+        retriedDeezerSongId = songId
+        viewModelScope.launch {
+            val result = deezerRepository.getTrack(
+                trackId = rawTrackId,
+                forceRefresh = true,
+                largeArtwork = true,
             )
-        }
-        audiusLoadJob = viewModelScope.launch {
-            val result = audiusRepository.loadTracks(query)
-            result
-                .onSuccess { tracks ->
-                    _audiusState.update { state ->
-                        state.copy(
-                            tracks = tracks,
-                            isLoading = false,
-                            errorMessage = null,
-                            hasLoaded = true,
-                        )
-                    }
+            val error = result.exceptionOrNull()
+            if (error is CancellationException) throw error
+            val refreshed = result.getOrNull()
+            if (!isActive) return@launch
+            if (refreshed == null) {
+                val message = if (error is NoInternetException) {
+                    "No internet connection. Check your connection and try again."
+                } else {
+                    "Couldn't refresh this preview. Please try again."
                 }
+                _messages.tryEmit(message)
+                return@launch
+            }
+            if (refreshed.audioUrl.isBlank()) {
+                _messages.tryEmit("Preview unavailable for this track")
+                return@launch
+            }
+            if (playerState.value.currentSongId != songId) return@launch
+            recentOnlineTracksBySongId[songId] = refreshed
+            persistOnlineTrack(refreshed)
+            val currentQueue = lastPlayedSongs
+            val queue = if (currentQueue.any { song -> song.id == songId }) {
+                currentQueue.map { song ->
+                    if (song.id == songId) refreshed.toSong() else song
+                }
+            } else {
+                listOf(refreshed.toSong())
+            }
+            val selected = queue.firstOrNull { song -> song.id == songId }
+                ?: queue.firstOrNull()
+                ?: return@launch
+            lastPlayedSongs = queue
+            playerConnection.play(queue, selected)
+        }
+        return true
+    }
+
+    private fun findOnlineTrackBySongId(songId: Long): OnlineTrack? =
+        recentOnlineTracksBySongId[songId]
+            ?: _savedOnlineTracks.value.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _onlineState.value.tracks.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+
+    private fun persistOnlineTrack(track: OnlineTrack) {
+        if (DeezerRepository.trackIdOf(track) == null) return
+        recentOnlineTracksBySongId[onlineSongId(track.id)] = track
+        val existing = _savedOnlineTracks.value.firstOrNull { saved -> saved.id == track.id }
+        if (existing == track) return
+        _savedOnlineTracks.update { current ->
+            listOf(track) + current.filterNot { saved -> saved.id == track.id }
+        }
+        viewModelScope.launch {
+            runCatching { metadataStore.saveOnlineTrack(track) }
                 .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Log.e("DanielsMusicOnline", "Failed to load Audius tracks", error)
-                    val baseMessage = when (error) {
-                        is NoInternetException ->
-                            "No internet connection. Check your connection and try again."
-                        else -> "Couldn't load Audius tracks. Please try again."
-                    }
-                    val detail = error.message?.takeIf {
-                        error !is NoInternetException && it.isNotBlank()
-                    }
-                    val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
-                    _audiusState.update { state ->
-                        state.copy(
-                            tracks = emptyList(),
-                            isLoading = false,
-                            errorMessage = message,
-                            hasLoaded = false,
-                        )
-                    }
+                    Log.w(
+                        "DanielsMusicOnline",
+                        "Couldn't save online track metadata",
+                        error,
+                    )
                 }
         }
+    }
+
+    private fun startPlayback(
+        queue: List<Song>,
+        selected: Song,
+        shuffle: Boolean? = null,
+    ) {
+        if (queue.isEmpty()) return
+        deezerPlayJob?.cancel()
+        retriedDeezerSongId = null
+        lastPlayedSongs = queue
+        playerConnection.play(queue, selected, shuffle)
     }
 
     private fun startOnlineDownload(track: OnlineTrack, downloadUrl: String) {
@@ -628,10 +748,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleFavorite(songId: Long) {
+        val adding = songId !in _favoriteIds.value
         _favoriteIds.update { current ->
             val updated = if (songId in current) current - songId else current + songId
             preferences.saveFavoriteIds(updated)
             updated
+        }
+        if (adding) {
+            findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack)
         }
     }
 
@@ -648,13 +772,42 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun playSong(song: Song) {
         val visibleSongs = songs.value
         val queue = if (visibleSongs.any { it.id == song.id }) visibleSongs else listOf(song)
-        playerConnection.play(queue, song)
+        val onlineTrack = findOnlineTrackBySongId(song.id)
+        val rawTrackId = onlineTrack?.let { track -> DeezerRepository.trackIdOf(track) }
+        if (onlineTrack != null && rawTrackId != null) {
+            retriedDeezerSongId = null
+            deezerPlayJob?.cancel()
+            deezerPlayJob = viewModelScope.launch {
+                val resolved = deezerRepository.getTrack(
+                    trackId = rawTrackId,
+                    largeArtwork = true,
+                ).getOrNull() ?: onlineTrack
+                if (!isActive) return@launch
+                if (resolved.audioUrl.isBlank()) {
+                    _messages.tryEmit("Preview unavailable for this track")
+                    return@launch
+                }
+                recentOnlineTracksBySongId[song.id] = resolved
+                persistOnlineTrack(resolved)
+                val resolvedSong = resolved.toSong()
+                val playbackQueue = queue.map { candidate ->
+                    if (candidate.id == song.id) resolvedSong else candidate
+                }
+                val selected = playbackQueue.firstOrNull { candidate ->
+                    candidate.id == song.id
+                } ?: resolvedSong
+                lastPlayedSongs = playbackQueue
+                playerConnection.play(playbackQueue, selected)
+            }
+            return
+        }
+        startPlayback(queue, song)
     }
 
     fun playAllShuffled() {
         val visibleSongs = songs.value
         val first = visibleSongs.firstOrNull() ?: return
-        playerConnection.play(visibleSongs, first, shuffle = true)
+        startPlayback(visibleSongs, first, shuffle = true)
     }
 
     fun createPlaylist(name: String, initialSongId: Long? = null): Long? {
@@ -671,6 +824,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             name = trimmedName,
             songIds = initialSongId?.let { listOf(it) } ?: emptyList(),
         )
+        initialSongId?.let { songId -> findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack) }
         updatePlaylists(_playlists.value + playlist)
         return playlist.id
     }
@@ -690,15 +844,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addSongToPlaylist(playlistId: Long, songId: Long) {
+        var added = false
         updatePlaylists(
             _playlists.value.map { playlist ->
                 if (playlist.id == playlistId && songId !in playlist.songIds) {
+                    added = true
                     playlist.copy(songIds = playlist.songIds + songId)
                 } else {
                     playlist
                 }
             },
         )
+        if (added) {
+            findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack)
+        }
     }
 
     fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
@@ -717,13 +876,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val songs = playlistSongs(playlistId)
         if (songs.isEmpty()) return
         val startSong = songs.firstOrNull { it.id == startSongId } ?: songs.first()
-        playerConnection.play(songs, startSong)
+        startPlayback(songs, startSong)
     }
 
     fun playPlaylistShuffled(playlistId: Long) {
         val songs = playlistSongs(playlistId)
         val first = songs.firstOrNull() ?: return
-        playerConnection.play(songs, first, shuffle = true)
+        startPlayback(songs, first, shuffle = true)
     }
 
     private fun playlistSongs(playlistId: Long): List<Song> {
@@ -811,4 +970,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val mediaSongs: List<Song>?,
         val scan: FolderScanResult,
     )
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 400L
+        const val DEFAULT_ONLINE_LIMIT = 25
+    }
 }
