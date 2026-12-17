@@ -196,7 +196,8 @@ private fun OnlineTrackList(
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 isDownloaded = track.id in downloadedIds,
-                canDownload = !track.downloadUrl.isNullOrBlank(),
+                canDownload = !track.downloadUrl.isNullOrBlank() ||
+                    track.audioUrl.isNotBlank(),
                 downloadProgress = downloadProgress[track.id],
                 onClick = { onTrackClick(track) },
                 onTogglePlayPause = onTogglePlayPause,

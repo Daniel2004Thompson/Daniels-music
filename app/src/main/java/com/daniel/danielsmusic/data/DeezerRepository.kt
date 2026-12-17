@@ -555,14 +555,15 @@ class DeezerRepository {
         } else {
             coverMedium ?: coverXl
         }
+        val previewUrl = safeHttpsUrl(item.nullableString("preview")).orEmpty()
         return OnlineTrack(
             id = "$TRACK_ID_PREFIX$rawId",
             name = title,
             artistName = artistName,
             albumName = albumName,
             durationMs = durationSeconds * 1000L,
-            audioUrl = safeHttpsUrl(item.nullableString("preview")).orEmpty(),
-            downloadUrl = null,
+            audioUrl = previewUrl,
+            downloadUrl = previewUrl.takeIf { it.isNotBlank() },
             licenseCcurl = null,
             imageUrl = artwork,
             sourceLabel = SOURCE_LABEL,

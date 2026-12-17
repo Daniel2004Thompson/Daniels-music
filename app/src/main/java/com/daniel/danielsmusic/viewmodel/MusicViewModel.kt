@@ -199,6 +199,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var deezerPlayJob: Job? = null
     private var pendingDownloadTrack: OnlineTrack? = null
     private var nextOnlinePageUrl: String? = null
+    private var onlineRequestVersion = 0
     private var retriedDeezerSongId: Long? = null
     private var lastPlayedSongs: List<Song> = emptyList()
     private val recentOnlineTracksBySongId = mutableMapOf<Long, OnlineTrack>()
@@ -364,7 +365,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setOnlineQuery(value: String) {
         _onlineQuery.value = value
+        onlineRequestVersion += 1
         onlineSearchJob?.cancel()
+        onlineLoadJob?.cancel()
+        onlineLoadMoreJob?.cancel()
+        _isLoadingMoreOnline.value = false
         onlineSearchJob = viewModelScope.launch {
             delay(SEARCH_DEBOUNCE_MS)
             loadOnlineTracks(value)
@@ -390,12 +395,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun loadMoreOnlineTracks() {
         val nextUrl = nextOnlinePageUrl ?: return
         if (_isLoadingMoreOnline.value || _onlineState.value.isLoading) return
+        val requestVersion = onlineRequestVersion
+        val queryAtStart = _onlineQuery.value.trim()
         _isLoadingMoreOnline.value = true
         onlineLoadMoreJob?.cancel()
         onlineLoadMoreJob = viewModelScope.launch {
             try {
                 deezerRepository.loadNextTracks(nextUrl)
                     .onSuccess { page ->
+                        if (!isActive ||
+                            requestVersion != onlineRequestVersion ||
+                            _onlineQuery.value.trim() != queryAtStart
+                        ) {
+                            return@onSuccess
+                        }
                         nextOnlinePageUrl = page.next
                         _onlineHasMore.value = page.next != null
                         _onlineState.update { state ->
@@ -417,6 +430,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             "Failed to load more Deezer tracks",
                             error,
                         )
+                        if (requestVersion != onlineRequestVersion ||
+                            _onlineQuery.value.trim() != queryAtStart
+                        ) {
+                            return@onFailure
+                        }
                         val message = if (error is NoInternetException) {
                             "No internet connection. Couldn't load more tracks."
                         } else {
@@ -425,7 +443,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _messages.tryEmit(message)
                     }
             } finally {
-                _isLoadingMoreOnline.value = false
+                if (requestVersion == onlineRequestVersion) {
+                    _isLoadingMoreOnline.value = false
+                }
             }
         }
     }
@@ -499,18 +519,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadOnlineTrack(track: OnlineTrack) {
         if (track.id in _downloadedOnlineIds.value) return
         if (_onlineDownloadProgress.value.containsKey(track.id)) return
-        val downloadUrl = track.downloadUrl
-        if (downloadUrl.isNullOrBlank()) {
-            _messages.tryEmit("Download isn't available for this track")
-            return
-        }
         val app = getApplication<Application>()
         if (needsLegacyWritePermission(app)) {
             pendingDownloadTrack = track
             _permissionRequests.tryEmit(legacyWritePermission())
             return
         }
-        startOnlineDownload(track, downloadUrl)
+        beginOnlineDownload(track)
     }
 
     fun onStoragePermissionResult(granted: Boolean) {
@@ -521,12 +536,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (track.id in _downloadedOnlineIds.value) return
-        val downloadUrl = track.downloadUrl
-        if (downloadUrl.isNullOrBlank()) {
+        beginOnlineDownload(track)
+    }
+
+    private fun beginOnlineDownload(track: OnlineTrack) {
+        val deezerTrackId = DeezerRepository.trackIdOf(track)
+        if (deezerTrackId == null && track.downloadUrl.isNullOrBlank()) {
             _messages.tryEmit("Download isn't available for this track")
             return
         }
-        startOnlineDownload(track, downloadUrl)
+        startOnlineDownload(track, deezerTrackId)
     }
 
     private fun ensureOnlineLoaded() {
@@ -536,6 +555,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadOnlineTracks(query: String) {
+        val requestVersion = ++onlineRequestVersion
+        val trimmedQuery = query.trim()
         onlineLoadJob?.cancel()
         onlineLoadMoreJob?.cancel()
         _isLoadingMoreOnline.value = false
@@ -550,7 +571,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         onlineLoadJob = viewModelScope.launch {
-            val trimmedQuery = query.trim()
             val result = if (trimmedQuery.isEmpty()) {
                 deezerRepository.getChartTracks(limit = DEFAULT_ONLINE_LIMIT)
             } else {
@@ -558,6 +578,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     query = trimmedQuery,
                     limit = DEFAULT_ONLINE_LIMIT,
                 )
+            }
+            if (!isActive ||
+                requestVersion != onlineRequestVersion ||
+                _onlineQuery.value.trim() != trimmedQuery
+            ) {
+                return@launch
             }
             result
                 .onSuccess { page ->
@@ -686,17 +712,43 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playerConnection.play(queue, selected, shuffle)
     }
 
-    private fun startOnlineDownload(track: OnlineTrack, downloadUrl: String) {
+    private fun startOnlineDownload(track: OnlineTrack, deezerTrackId: String? = null) {
         viewModelScope.launch {
             _onlineDownloadProgress.update { progress ->
                 progress + (track.id to 0f)
             }
             try {
+                var downloadTrack = track
+                var downloadUrl = track.downloadUrl.orEmpty()
+                if (deezerTrackId != null) {
+                    // Preview URLs are signed and expire, so resolve a fresh one first.
+                    val resolved = deezerRepository.getTrack(
+                        trackId = deezerTrackId,
+                        forceRefresh = true,
+                    )
+                    val resolveError = resolved.exceptionOrNull()
+                    if (resolveError is CancellationException) throw resolveError
+                    val freshTrack = resolved.getOrNull()
+                    if (freshTrack == null) {
+                        _messages.tryEmit(downloadFailureMessage(resolveError))
+                        return@launch
+                    }
+                    downloadUrl = freshTrack.audioUrl
+                    if (downloadUrl.isBlank()) {
+                        _messages.tryEmit("Preview unavailable for this track")
+                        return@launch
+                    }
+                    downloadTrack = freshTrack
+                }
+                if (downloadUrl.isBlank()) {
+                    _messages.tryEmit("Download isn't available for this track")
+                    return@launch
+                }
                 val result: Result<Uri> = withContext(Dispatchers.IO) {
                     try {
                         val uri = downloadTrackToMusicFolder(
                             context = getApplication<Application>(),
-                            track = track,
+                            track = downloadTrack,
                             downloadUrl = downloadUrl,
                             onProgress = { progress ->
                                 _onlineDownloadProgress.update { current ->
@@ -713,7 +765,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 result
                     .onSuccess { downloadedUri ->
-                        val downloadedTrack = track.copy(localUri = downloadedUri.toString())
+                        val downloadedTrack = downloadTrack.copy(
+                            localUri = downloadedUri.toString(),
+                        )
                         runCatching { metadataStore.markOnlineTrackDownloaded(track.id) }
                         runCatching {
                             metadataStore.saveDownloadedOnlineTrack(downloadedTrack)
@@ -724,26 +778,28 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 existing.id == track.id
                             }
                         }
-                        _messages.tryEmit("Downloaded to Music")
+                        _messages.tryEmit("Downloaded preview to Music")
                         loadSongs()
                     }
                     .onFailure { error ->
                         Log.e("DanielsMusicOnline", "Failed to download track ${track.id}", error)
-                        val message = if (error is NoInternetException) {
-                            "No internet connection. Couldn't download this track."
-                        } else {
-                            val detail = error.message?.takeIf { it.isNotBlank() }
-                            if (detail != null) {
-                                "Couldn't download this track ($detail)"
-                            } else {
-                                "Couldn't download this track"
-                            }
-                        }
-                        _messages.tryEmit(message)
+                        _messages.tryEmit(downloadFailureMessage(error))
                     }
             } finally {
                 _onlineDownloadProgress.update { progress -> progress - track.id }
             }
+        }
+    }
+
+    private fun downloadFailureMessage(error: Throwable?): String {
+        if (error is NoInternetException) {
+            return "No internet connection. Couldn't download this track."
+        }
+        val detail = error?.message?.takeIf { it.isNotBlank() }
+        return if (detail != null) {
+            "Couldn't download this track ($detail)"
+        } else {
+            "Couldn't download this track"
         }
     }
 

@@ -32,7 +32,7 @@ class PlaybackService : MediaSessionService() {
 
         // Use an explicit HTTP data source for remote tracks. This keeps redirects working
         // across HTTPS/HTTP hosts, applies sensible timeouts, and sends an identifiable
-        // User-Agent to Jamendo's media servers.
+        // User-Agent to online preview servers.
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("DanielsMusic/${BuildConfig.VERSION_NAME}")
             .setConnectTimeoutMs(15_000)
