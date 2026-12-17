@@ -448,11 +448,7 @@ private fun LibraryHeader(
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
                 Text(
-                    text = if (libraryFilter == LibraryFilter.ONLINE) {
-                        "Search Deezer tracks by name or artist"
-                    } else {
-                        "Search songs, artists, albums & the internet"
-                    },
+                    text = "Daniels Music Search",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -511,18 +507,20 @@ private fun LibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LibraryFilter.entries.forEach { filter ->
-                    PillChip(
-                        label = filter.label,
-                        selected = libraryFilter == filter,
-                        onClick = { onFilterChange(filter) },
-                        icon = when (filter) {
-                            LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
-                            LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
-                            LibraryFilter.ONLINE -> Icons.Rounded.Public
-                        },
-                    )
-                }
+                LibraryFilter.entries
+                    .sortedBy { filter -> if (filter == LibraryFilter.ONLINE) 0 else 1 }
+                    .forEach { filter ->
+                        PillChip(
+                            label = filter.label,
+                            selected = libraryFilter == filter,
+                            onClick = { onFilterChange(filter) },
+                            icon = when (filter) {
+                                LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
+                                LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
+                                LibraryFilter.ONLINE -> Icons.Rounded.Public
+                            },
+                        )
+                    }
                 Spacer(Modifier.width(2.dp))
             }
 
@@ -575,7 +573,7 @@ private fun LibraryHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QuickActionCard(
-                title = "Stream Online",
+                title = "Daniels Music Search",
                 subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
                     "Popular & search"
                 } else {
@@ -584,7 +582,7 @@ private fun LibraryHeader(
                 icon = Icons.Rounded.Public,
                 colors = BrandColors.Button,
                 onClick = onOpenOnline,
-                modifier = Modifier.width(154.dp),
+                modifier = Modifier.width(230.dp),
             )
             QuickActionCard(
                 title = "Downloads",
@@ -700,7 +698,7 @@ private fun LibrarySearchResults(
     ) {
         item(key = "search-web-header") {
             SectionLabel(
-                title = "From the internet",
+                title = "Daniels Music Search",
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
                 trailing = {
                     if (!webState.isLoading && webState.tracks.isNotEmpty()) {
@@ -730,7 +728,7 @@ private fun LibrarySearchResults(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Searching the internet...",
+                            text = "Searching Daniels Music Search...",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
@@ -765,13 +763,13 @@ private fun LibrarySearchResults(
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "No online matches found. Try Stream Online for more sources.",
+                            text = "No matches on Daniels Music Search. Open it for more sources.",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
                         PillChip(
-                            label = "Stream Online",
+                            label = "Daniels Music Search",
                             selected = false,
                             icon = Icons.Rounded.Public,
                             onClick = onOpenOnline,

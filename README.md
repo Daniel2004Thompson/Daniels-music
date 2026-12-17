@@ -13,7 +13,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Online streaming & downloads** — browse and search Deezer tracks with previews and album art, stream full songs from Mdundo, and download tracks into the Music library. Online results found in library search have one-tap download buttons; downloads prefer full-length audio when available and fall back to previews.
+- **Daniels Music Search (online)** — search song titles and artists across the internet from the library or the dedicated Daniels Music Search page, with one-tap download buttons on results. Browse Deezer previews with album art, stream full songs from Mdundo, and download tracks into the Music library; downloads prefer full-length audio when available and fall back to previews.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Mdundo** — search Mdundo in a dedicated page, stream full songs inside Daniels Music with the main player, and download them to your Music library with the download button.
 - **Sharing** — send any song to another app with a single tap.

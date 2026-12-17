@@ -452,7 +452,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 val message = if (error is NoInternetException) {
                     "No internet connection. Couldn't search online."
                 } else {
-                    "Couldn't search online tracks."
+                    "Couldn't search Daniels Music Search."
                 }
                 _webSearchState.value = OnlineUiState(
                     tracks = emptyList(),

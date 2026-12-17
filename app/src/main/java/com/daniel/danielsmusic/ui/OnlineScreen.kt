@@ -101,13 +101,15 @@ fun OnlineScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Stream Online",
-                                style = MaterialTheme.typography.headlineSmall,
+                                text = "Daniels Music Search",
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Search Deezer previews, or open MusicBrainz, YouTube, YouTube Music, Mdundo and Audiomack",
+                                text = "Search songs and download from the internet, or open MusicBrainz, YouTube, Mdundo and Audiomack",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -125,7 +127,7 @@ fun OnlineScreen(
 
                         GlassIconButton(
                             icon = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh online tracks",
+                            contentDescription = "Refresh Daniels Music Search",
                             onClick = onRetry,
                         )
                     }
@@ -138,7 +140,7 @@ fun OnlineScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = "Search Deezer tracks by name or artist",
+                                text = "Search songs by name or artist",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         },

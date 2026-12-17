@@ -314,7 +314,7 @@ private fun EmptyDownloadsState(onOpenOnline: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Open Stream Online, tap the download button on a track, " +
+            text = "Open Daniels Music Search, tap the download button on a track, " +
                 "and it will be saved here for offline listening.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
@@ -322,7 +322,7 @@ private fun EmptyDownloadsState(onOpenOnline: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
         GradientButton(
-            text = "Stream Online",
+            text = "Daniels Music Search",
             onClick = onOpenOnline,
             icon = Icons.Rounded.Public,
         )
