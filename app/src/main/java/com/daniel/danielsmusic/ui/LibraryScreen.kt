@@ -219,7 +219,7 @@ fun LibraryScreen(
                         onOpenMdundo = onOpenMdundo,
                         onOpenAudiomack = onOpenAudiomack,
                     )
-                    query.isNotBlank() && libraryFilter == LibraryFilter.ALL ->
+                    query.isNotBlank() && libraryFilter != LibraryFilter.ONLINE ->
                         LibrarySearchResults(
                             localSongs = songs,
                             webState = webSearchState,
@@ -507,20 +507,18 @@ private fun LibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LibraryFilter.entries
-                    .filter { filter -> filter != LibraryFilter.ONLINE }
-                    .forEach { filter ->
-                        PillChip(
-                            label = filter.label,
-                            selected = libraryFilter == filter,
-                            onClick = { onFilterChange(filter) },
-                            icon = when (filter) {
-                                LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
-                                LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
-                                LibraryFilter.ONLINE -> Icons.Rounded.Public
-                            },
-                        )
-                    }
+                LibraryFilter.entries.forEach { filter ->
+                    PillChip(
+                        label = filter.label,
+                        selected = libraryFilter == filter,
+                        onClick = { onFilterChange(filter) },
+                        icon = when (filter) {
+                            LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
+                            LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
+                            LibraryFilter.ONLINE -> Icons.Rounded.Public
+                        },
+                    )
+                }
                 Spacer(Modifier.width(2.dp))
             }
 
