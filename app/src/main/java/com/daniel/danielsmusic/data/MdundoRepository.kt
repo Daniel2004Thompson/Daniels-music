@@ -21,7 +21,7 @@ private val attributeRegex = Regex("""([A-Za-z0-9:_-]+)\s*=\s*"([^"]*)"""")
 
 /**
  * Searches Mdundo's public mobile search page and maps its song rows to [OnlineTrack].
- * Audio streams are played through the app's existing player; downloads stay on Mdundo's flow.
+ * Audio streams are played and downloaded through the app's existing player/downloader.
  */
 suspend fun searchMdundoTracks(
     client: OkHttpClient,
@@ -87,7 +87,7 @@ private fun parseMdundoTracks(html: String, limit: Int): List<OnlineTrack> {
             albumName = "Mdundo",
             durationMs = durationMs,
             audioUrl = audioUrl,
-            downloadUrl = null,
+            downloadUrl = audioUrl,
             licenseCcurl = null,
             imageUrl = imageUrl,
             sourceLabel = MDUNDO_SOURCE_LABEL,

@@ -46,6 +46,11 @@ const val MDUNDO_TRACK_ID_PREFIX = "mdundo:track:"
 val OnlineTrack.isMdundoTrack: Boolean
     get() = sourceLabel == MDUNDO_SOURCE_LABEL
 
+val OnlineTrack.canDownload: Boolean
+    get() = !downloadUrl.isNullOrBlank() ||
+        isMusicBrainzTrack ||
+        (isMdundoTrack && audioUrl.isNotBlank())
+
 enum class OnlineSource(val label: String) {
     DEEZER("Deezer"),
     MUSICBRAINZ("MusicBrainz"),

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
+import com.daniel.danielsmusic.data.canDownload
 import com.daniel.danielsmusic.data.isMusicBrainzTrack
 import com.daniel.danielsmusic.data.onlineSongId
 
@@ -218,7 +219,7 @@ private fun OnlineTrackList(
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
                 isDownloaded = track.id in downloadedIds,
-                canDownload = !track.downloadUrl.isNullOrBlank(),
+                canDownload = track.canDownload,
                 downloadProgress = downloadProgress[track.id],
                 onClick = { onTrackClick(track) },
                 onTogglePlayPause = onTogglePlayPause,

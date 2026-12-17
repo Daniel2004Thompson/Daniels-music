@@ -24,6 +24,7 @@ import com.daniel.danielsmusic.data.Song
 import com.daniel.danielsmusic.data.SongMetadataStore
 import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
+import com.daniel.danielsmusic.data.canDownload
 import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
 import com.daniel.danielsmusic.data.hasAudioPermission
 import com.daniel.danielsmusic.data.isMdundoTrack
@@ -721,7 +722,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun beginOnlineDownload(track: OnlineTrack) {
         val deezerTrackId = DeezerRepository.trackIdOf(track)
-        if (deezerTrackId == null && track.downloadUrl.isNullOrBlank()) {
+        if (deezerTrackId == null && !track.canDownload) {
             _messages.tryEmit("Download isn't available for this track")
             return
         }
@@ -1162,7 +1163,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 var downloadTrack = track
                 var downloadUrl = track.downloadUrl.orEmpty()
-                if (deezerTrackId != null) {
+                if (track.isMusicBrainzTrack) {
+                    // MusicBrainz only provides metadata, so download the resolved Deezer preview.
+                    val match = findDeezerMatch(track)
+                    val matchTrackId = match?.let { matched -> DeezerRepository.trackIdOf(matched) }
+                    if (match == null || matchTrackId == null) {
+                        _messages.tryEmit("Preview unavailable")
+                        return@launch
+                    }
+                    val resolved = deezerRepository.getTrack(
+                        trackId = matchTrackId,
+                        forceRefresh = true,
+                    )
+                    val resolveError = resolved.exceptionOrNull()
+                    if (resolveError is CancellationException) throw resolveError
+                    val freshTrack = resolved.getOrNull()
+                    downloadUrl = freshTrack?.audioUrl?.takeIf { it.isNotBlank() }
+                        ?: match.audioUrl.takeIf { it.isNotBlank() }
+                        ?: ""
+                    if (downloadUrl.isBlank()) {
+                        _messages.tryEmit("Preview unavailable")
+                        return@launch
+                    }
+                } else if (deezerTrackId != null) {
                     // Preview URLs are signed and expire, so resolve a fresh one first.
                     val resolved = deezerRepository.getTrack(
                         trackId = deezerTrackId,
@@ -1220,7 +1243,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 existing.id == track.id
                             }
                         }
-                        _messages.tryEmit("Downloaded preview to Music")
+                        _messages.tryEmit(
+                            if (track.isMdundoTrack) {
+                                "Downloaded to Music"
+                            } else {
+                                "Downloaded preview to Music"
+                            },
+                        )
                         loadSongs()
                     }
                     .onFailure { error ->
