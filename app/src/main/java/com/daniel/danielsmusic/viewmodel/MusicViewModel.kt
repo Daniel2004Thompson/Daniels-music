@@ -11,6 +11,9 @@ import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
 import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
+import com.daniel.danielsmusic.data.MUSICBRAINZ_SOURCE_LABEL
+import com.daniel.danielsmusic.data.MUSICBRAINZ_TRACK_ID_PREFIX
+import com.daniel.danielsmusic.data.MusicBrainzTrack
 import com.daniel.danielsmusic.data.MusicRepository
 import com.daniel.danielsmusic.data.NoInternetException
 import com.daniel.danielsmusic.data.OnlineSource
@@ -23,12 +26,15 @@ import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
 import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
 import com.daniel.danielsmusic.data.hasAudioPermission
+import com.daniel.danielsmusic.data.isMusicBrainzTrack
 import com.daniel.danielsmusic.data.legacyWritePermission
 import com.daniel.danielsmusic.data.needsLegacyWritePermission
 import com.daniel.danielsmusic.data.onlineSongId
+import com.daniel.danielsmusic.data.searchMusicBrainzTracks
 import com.daniel.danielsmusic.player.PlayerConnection
 import com.daniel.danielsmusic.player.PlayerUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +53,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import java.util.Locale
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -55,6 +63,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
     private val deezerRepository = DeezerRepository()
+    private val musicBrainzClient = OkHttpClient()
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -203,6 +212,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var retriedDeezerSongId: Long? = null
     private var lastPlayedSongs: List<Song> = emptyList()
     private val recentOnlineTracksBySongId = mutableMapOf<Long, OnlineTrack>()
+    private val onlineSearchCache =
+        LinkedHashMap<String, CachedOnlineSearch>(16, 0.75f, true)
+    private val musicBrainzPreviewCache =
+        LinkedHashMap<String, OnlineTrack>(16, 0.75f, true)
 
     init {
         playerConnection.playbackErrorHandler = { mediaId ->
@@ -389,7 +402,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryOnlineTracks() {
         onlineSearchJob?.cancel()
-        loadOnlineTracks(_onlineQuery.value)
+        loadOnlineTracks(_onlineQuery.value, forceRefresh = true)
     }
 
     fun loadMoreOnlineTracks() {
@@ -469,6 +482,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playOnlineTrack(track: OnlineTrack) {
+        if (track.isMusicBrainzTrack) {
+            playMusicBrainzTrack(track)
+            return
+        }
         if (track.audioUrl.isBlank()) {
             _messages.tryEmit("Preview unavailable for this track")
             return
@@ -490,30 +507,98 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         retriedDeezerSongId = null
         deezerPlayJob?.cancel()
         deezerPlayJob = viewModelScope.launch {
-            val resolved = deezerRepository.getTrack(
-                trackId = rawTrackId,
-                largeArtwork = true,
-            ).getOrNull() ?: track
+            playResolvedDeezerTrack(
+                track = track,
+                tracks = tracks,
+                rawTrackId = rawTrackId,
+            )
+        }
+    }
+
+    private fun playMusicBrainzTrack(track: OnlineTrack) {
+        retriedDeezerSongId = null
+        deezerPlayJob?.cancel()
+        deezerPlayJob = viewModelScope.launch {
+            val match = findDeezerMatch(track)
             if (!isActive) return@launch
-            if (resolved.audioUrl.isBlank()) {
-                _messages.tryEmit("Preview unavailable for this track")
+            if (match == null || match.audioUrl.isBlank()) {
+                _messages.tryEmit("Preview unavailable")
                 return@launch
             }
-            val resolvedSongId = onlineSongId(resolved.id)
-            tracks.forEach { onlineTrack ->
-                recentOnlineTracksBySongId[onlineSongId(onlineTrack.id)] = onlineTrack
+            val rawTrackId = DeezerRepository.trackIdOf(match)
+            if (rawTrackId == null) {
+                _messages.tryEmit("Preview unavailable")
+                return@launch
             }
-            recentOnlineTracksBySongId[resolvedSongId] = resolved
-            persistOnlineTrack(resolved)
-            val queue = tracks.map { onlineTrack ->
-                if (onlineTrack.id == resolved.id) resolved else onlineTrack
-            }.map { onlineTrack -> onlineTrack.toSong() }
-            val selected = queue.firstOrNull { song -> song.id == resolvedSongId }
-                ?: queue.firstOrNull()
-                ?: return@launch
-            lastPlayedSongs = queue
-            playerConnection.play(queue, selected)
+            val fallbackImage = track.imageUrl?.takeIf { it.isNotBlank() }
+            val playable = if (match.imageUrl.isNullOrBlank() && fallbackImage != null) {
+                match.copy(imageUrl = fallbackImage)
+            } else {
+                match
+            }
+            playResolvedDeezerTrack(
+                track = playable,
+                tracks = listOf(playable),
+                rawTrackId = rawTrackId,
+                fallbackImageUrl = fallbackImage,
+            )
         }
+    }
+
+    private suspend fun findDeezerMatch(track: OnlineTrack): OnlineTrack? {
+        musicBrainzPreviewCache[track.id]?.let { cached -> return cached }
+        val query = "${track.artistName} ${track.name}".trim()
+        if (query.isEmpty()) return null
+        val result = deezerRepository.searchTracks(query = query, limit = 1)
+        val error = result.exceptionOrNull()
+        if (error is CancellationException) throw error
+        if (error != null) {
+            Log.e("DanielsMusicOnline", "Failed to find Deezer match for MusicBrainz track", error)
+            return null
+        }
+        val match = result.getOrNull()?.items?.firstOrNull() ?: return null
+        if (match.audioUrl.isNotBlank()) {
+            musicBrainzPreviewCache[track.id] = match
+            trimCache(musicBrainzPreviewCache)
+        }
+        return match
+    }
+
+    private suspend fun CoroutineScope.playResolvedDeezerTrack(
+        track: OnlineTrack,
+        tracks: List<OnlineTrack>,
+        rawTrackId: String,
+        fallbackImageUrl: String? = null,
+    ) {
+        val fetched = deezerRepository.getTrack(
+            trackId = rawTrackId,
+            largeArtwork = true,
+        ).getOrNull() ?: track
+        val fallbackCover = fallbackImageUrl?.takeIf { it.isNotBlank() }
+        val resolved = if (fetched.imageUrl.isNullOrBlank() && fallbackCover != null) {
+            fetched.copy(imageUrl = fallbackCover)
+        } else {
+            fetched
+        }
+        if (!isActive) return
+        if (resolved.audioUrl.isBlank()) {
+            _messages.tryEmit("Preview unavailable for this track")
+            return
+        }
+        val resolvedSongId = onlineSongId(resolved.id)
+        tracks.forEach { onlineTrack ->
+            recentOnlineTracksBySongId[onlineSongId(onlineTrack.id)] = onlineTrack
+        }
+        recentOnlineTracksBySongId[resolvedSongId] = resolved
+        persistOnlineTrack(resolved)
+        val queue = tracks.map { onlineTrack ->
+            if (onlineTrack.id == resolved.id) resolved else onlineTrack
+        }.map { onlineTrack -> onlineTrack.toSong() }
+        val selected = queue.firstOrNull { song -> song.id == resolvedSongId }
+            ?: queue.firstOrNull()
+            ?: return
+        lastPlayedSongs = queue
+        playerConnection.play(queue, selected)
     }
 
     fun downloadOnlineTrack(track: OnlineTrack) {
@@ -554,14 +639,37 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         loadOnlineTracks(_onlineQuery.value)
     }
 
-    private fun loadOnlineTracks(query: String) {
+    private fun loadOnlineTracks(query: String, forceRefresh: Boolean = false) {
         val requestVersion = ++onlineRequestVersion
         val trimmedQuery = query.trim()
+        val cacheKey = trimmedQuery.lowercase(Locale.ROOT)
         onlineLoadJob?.cancel()
         onlineLoadMoreJob?.cancel()
         _isLoadingMoreOnline.value = false
         nextOnlinePageUrl = null
         _onlineHasMore.value = false
+        if (forceRefresh && trimmedQuery.isNotEmpty()) {
+            onlineSearchCache.remove(cacheKey)
+        }
+        val cached = if (trimmedQuery.isNotEmpty() && !forceRefresh) {
+            onlineSearchCache[cacheKey]
+        } else {
+            null
+        }
+        if (cached != null) {
+            nextOnlinePageUrl = cached.nextUrl
+            _onlineHasMore.value = cached.nextUrl != null
+            _onlineState.update { state ->
+                state.copy(
+                    tracks = cached.items,
+                    isLoading = false,
+                    errorMessage = null,
+                    clientIdMissing = false,
+                    hasLoaded = true,
+                )
+            }
+            return
+        }
         _onlineState.update { state ->
             state.copy(
                 tracks = emptyList(),
@@ -585,40 +693,106 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 return@launch
             }
-            result
-                .onSuccess { page ->
-                    nextOnlinePageUrl = page.next
-                    _onlineHasMore.value = page.next != null
-                    _onlineState.update { state ->
-                        state.copy(
-                            tracks = page.items,
-                            isLoading = false,
-                            errorMessage = null,
-                            hasLoaded = true,
-                        )
+            val page = result.getOrNull()
+            val error = result.exceptionOrNull()
+            if (error is CancellationException) throw error
+            if (page != null) {
+                var items = page.items
+                var nextUrl = page.next
+                if (trimmedQuery.isNotEmpty() && items.isEmpty()) {
+                    items = searchMusicBrainzFallback(trimmedQuery)
+                    nextUrl = null
+                    if (!isActive ||
+                        requestVersion != onlineRequestVersion ||
+                        _onlineQuery.value.trim() != trimmedQuery
+                    ) {
+                        return@launch
                     }
                 }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    Log.e("DanielsMusicOnline", "Failed to load Deezer tracks", error)
-                    val baseMessage = when (error) {
-                        is NoInternetException ->
-                            "No internet connection. Check your connection and try again."
-                        else -> "Couldn't load Deezer tracks. Please try again."
-                    }
-                    val detail = error.message?.takeIf {
-                        error !is NoInternetException && it.isNotBlank()
-                    }
-                    val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
-                    _onlineState.update { state ->
-                        state.copy(
-                            tracks = emptyList(),
-                            isLoading = false,
-                            errorMessage = message,
-                            hasLoaded = false,
-                        )
-                    }
+                if (trimmedQuery.isNotEmpty()) {
+                    cacheOnlineSearch(
+                        cacheKey,
+                        CachedOnlineSearch(items = items, nextUrl = nextUrl),
+                    )
                 }
+                nextOnlinePageUrl = nextUrl
+                _onlineHasMore.value = nextUrl != null
+                _onlineState.update { state ->
+                    state.copy(
+                        tracks = items,
+                        isLoading = false,
+                        errorMessage = null,
+                        hasLoaded = true,
+                    )
+                }
+            } else {
+                Log.e("DanielsMusicOnline", "Failed to load Deezer tracks", error)
+                val baseMessage = when (error) {
+                    is NoInternetException ->
+                        "No internet connection. Check your connection and try again."
+                    else -> "Couldn't load Deezer tracks. Please try again."
+                }
+                val detail = error?.message?.takeIf { message ->
+                    error !is NoInternetException && message.isNotBlank()
+                }
+                val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
+                _onlineState.update { state ->
+                    state.copy(
+                        tracks = emptyList(),
+                        isLoading = false,
+                        errorMessage = message,
+                        hasLoaded = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun searchMusicBrainzFallback(query: String): List<OnlineTrack> {
+        val tracks = try {
+            searchMusicBrainzTracks(
+                client = musicBrainzClient,
+                query = query,
+                limit = DEFAULT_MUSICBRAINZ_LIMIT,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("DanielsMusicOnline", "Failed to search MusicBrainz", e)
+            return emptyList()
+        }
+        return tracks.mapNotNull { track -> track.toOnlineTrack() }
+            .distinctBy { track -> track.id }
+    }
+
+    private fun MusicBrainzTrack.toOnlineTrack(): OnlineTrack? {
+        val id = recordingId.trim()
+        if (id.isEmpty()) return null
+        return OnlineTrack(
+            id = "$MUSICBRAINZ_TRACK_ID_PREFIX$id",
+            name = title.trim().ifEmpty { "Unknown title" },
+            artistName = artist.trim().ifEmpty { "Unknown artist" },
+            albumName = releaseTitle.trim().ifEmpty { "Single" },
+            durationMs = lengthMs.coerceAtLeast(0L),
+            audioUrl = "",
+            downloadUrl = null,
+            licenseCcurl = null,
+            imageUrl = coverArtUrl.trim().takeIf { it.isNotEmpty() },
+            sourceLabel = MUSICBRAINZ_SOURCE_LABEL,
+        )
+    }
+
+    private fun cacheOnlineSearch(key: String, value: CachedOnlineSearch) {
+        onlineSearchCache[key] = value
+        trimCache(onlineSearchCache)
+    }
+
+    private fun <K, V> trimCache(cache: LinkedHashMap<K, V>) {
+        while (cache.size > MAX_SEARCH_CACHE_ENTRIES) {
+            val iterator = cache.entries.iterator()
+            if (!iterator.hasNext()) break
+            iterator.next()
+            iterator.remove()
         }
     }
 
@@ -1027,8 +1201,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val scan: FolderScanResult,
     )
 
+    private data class CachedOnlineSearch(
+        val items: List<OnlineTrack>,
+        val nextUrl: String?,
+    )
+
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
         const val DEFAULT_ONLINE_LIMIT = 25
+        const val DEFAULT_MUSICBRAINZ_LIMIT = 10
+        const val MAX_SEARCH_CACHE_ENTRIES = 32
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
+import com.daniel.danielsmusic.data.isMusicBrainzTrack
 import com.daniel.danielsmusic.data.onlineSongId
 
 @Composable
@@ -256,7 +257,7 @@ private fun OnlineTrackRow(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     val licenseUrl = track.licenseCcurl
-    val canPlay = track.audioUrl.isNotBlank()
+    val canPlay = track.audioUrl.isNotBlank() || track.isMusicBrainzTrack
 
     Box(
         modifier = Modifier
