@@ -86,6 +86,8 @@ import com.daniel.danielsmusic.data.Playlist
 import com.daniel.danielsmusic.data.Song
 import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
+import com.daniel.danielsmusic.data.canDownload
+import com.daniel.danielsmusic.data.onlineSongId
 import com.daniel.danielsmusic.player.PlayerUiState
 
 @Composable
@@ -102,6 +104,7 @@ fun LibraryScreen(
     errorMessage: String?,
     playerState: PlayerUiState,
     onlineState: OnlineUiState,
+    webSearchState: OnlineUiState,
     onlineSource: OnlineSource,
     onlineQuery: String,
     downloadedOnlineIds: Set<String>,
@@ -120,6 +123,7 @@ fun LibraryScreen(
     onOnlineTrackClick: (OnlineTrack) -> Unit,
     onDownloadOnlineTrack: (OnlineTrack) -> Unit,
     onRetryOnline: () -> Unit,
+    onRetryWebSearch: () -> Unit,
     onLoadMoreOnline: () -> Unit,
     onSortModeChange: (SortMode) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
@@ -213,6 +217,29 @@ fun LibraryScreen(
                         onOpenMdundo = onOpenMdundo,
                         onOpenAudiomack = onOpenAudiomack,
                     )
+                    query.isNotBlank() && libraryFilter == LibraryFilter.ALL ->
+                        LibrarySearchResults(
+                            localSongs = songs,
+                            webState = webSearchState,
+                            favoriteIds = favoriteIds,
+                            currentSongId = playerState.currentSongId,
+                            isPlaying = playerState.isPlaying,
+                            isBuffering = playerState.isBuffering,
+                            downloadedIds = downloadedOnlineIds,
+                            downloadProgress = onlineDownloadProgress,
+                            onSongClick = onSongClick,
+                            onToggleFavorite = onToggleFavorite,
+                            onPlayNext = onPlayNext,
+                            onAddToQueue = onAddToQueue,
+                            onAddToPlaylist = { song -> addToPlaylistSong = song },
+                            onRename = { song -> renameSongTarget = song },
+                            onShare = { song -> shareSong(context, song) },
+                            onOnlineTrackClick = onOnlineTrackClick,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onDownloadOnlineTrack = onDownloadOnlineTrack,
+                            onRetryWeb = onRetryWebSearch,
+                            onOpenOnline = onOpenOnline,
+                        )
                     isLoading && songs.isEmpty() -> LoadingState()
                     errorMessage != null && songs.isEmpty() -> ErrorState(
                         message = errorMessage,
@@ -418,7 +445,7 @@ private fun LibraryHeader(
                     text = if (libraryFilter == LibraryFilter.ONLINE) {
                         "Search Deezer tracks by name or artist"
                     } else {
-                        "Search songs, artists, albums"
+                        "Search songs, artists, albums & the internet"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -548,7 +575,7 @@ private fun LibraryHeader(
                 subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
                     "Popular & search"
                 } else {
-                    "Deezer previews"
+                    "Search & download"
                 },
                 icon = Icons.Rounded.Public,
                 colors = BrandColors.Button,
@@ -631,6 +658,180 @@ private fun QuickActionCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibrarySearchResults(
+    localSongs: List<Song>,
+    webState: OnlineUiState,
+    favoriteIds: Set<Long>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    onSongClick: (Song) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onRename: (Song) -> Unit,
+    onShare: (Song) -> Unit,
+    onOnlineTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownloadOnlineTrack: (OnlineTrack) -> Unit,
+    onRetryWeb: () -> Unit,
+    onOpenOnline: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item(key = "search-local-header") {
+            SectionLabel(
+                title = "On this device",
+                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
+                trailing = {
+                    Text(
+                        text = "${localSongs.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                },
+            )
+        }
+
+        if (localSongs.isEmpty()) {
+            item(key = "search-local-empty") {
+                Text(
+                    text = "No local matches. Online results appear below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
+        } else {
+            items(items = localSongs, key = { song -> "local-${song.id}" }) { song ->
+                SongRow(
+                    song = song,
+                    isCurrent = song.id == currentSongId,
+                    isPlaying = isPlaying,
+                    isFavorite = song.id in favoriteIds,
+                    onClick = { onSongClick(song) },
+                    onToggleFavorite = { onToggleFavorite(song.id) },
+                    onPlayNext = { onPlayNext(song) },
+                    onAddToQueue = { onAddToQueue(song) },
+                    onAddToPlaylist = { onAddToPlaylist(song) },
+                    onRename = { onRename(song) },
+                    onShare = { onShare(song) },
+                )
+            }
+        }
+
+        item(key = "search-web-header") {
+            SectionLabel(
+                title = "From the internet",
+                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+                trailing = {
+                    if (!webState.isLoading && webState.tracks.isNotEmpty()) {
+                        Text(
+                            text = "${webState.tracks.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                },
+            )
+        }
+
+        when {
+            webState.isLoading -> {
+                item(key = "search-web-loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = BrandColors.Magenta,
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            text = "Searching the internet...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            webState.errorMessage != null -> {
+                item(key = "search-web-error") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = webState.errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onRetryWeb) {
+                            Text("Retry")
+                        }
+                    }
+                }
+            }
+            webState.tracks.isEmpty() -> {
+                item(key = "search-web-empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "No online matches found. Try Stream Online for more sources.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PillChip(
+                            label = "Stream Online",
+                            selected = false,
+                            icon = Icons.Rounded.Public,
+                            onClick = onOpenOnline,
+                        )
+                    }
+                }
+            }
+            else -> {
+                items(items = webState.tracks, key = { track -> "web-${track.id}" }) { track ->
+                    OnlineTrackRow(
+                        track = track,
+                        isCurrent = onlineSongId(track.id) == currentSongId,
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
+                        isDownloaded = track.id in downloadedIds,
+                        canDownload = track.canDownload,
+                        downloadProgress = downloadProgress[track.id],
+                        onClick = { onOnlineTrackClick(track) },
+                        onTogglePlayPause = onTogglePlayPause,
+                        onDownload = { onDownloadOnlineTrack(track) },
+                        onLicenseClick = { url -> openExternalUrl(context, url) },
+                    )
+                }
             }
         }
     }

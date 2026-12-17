@@ -7,15 +7,15 @@ A native Android music player built with Kotlin and Jetpack Compose.
 ## Features
 
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
-- **Search & discovery** — instant search across titles, artists, and albums; sort by title, artist, album, duration, or recently added.
+- **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Online streaming** — browse and search Deezer tracks with 30-second previews and album art; liked songs and playlists keep their metadata offline.
+- **Online streaming & downloads** — browse and search Deezer tracks with previews and album art, stream full songs from Mdundo, and download tracks into the Music library. Online results found in library search have one-tap download buttons; downloads prefer full-length audio when available and fall back to previews.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
-- **Mdundo** — search Mdundo in a dedicated page and stream songs inside Daniels Music with the main player.
+- **Mdundo** — search Mdundo in a dedicated page, stream full songs inside Daniels Music with the main player, and download them to your Music library with the download button.
 - **Sharing** — send any song to another app with a single tap.
 - **Playback speed** — 0.5x to 2x adjustable from the Now Playing screen.
 - **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.
@@ -53,6 +53,8 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── MusicRepository.kt       # MediaStore song query
 │   ├── DeezerRepository.kt      # Deezer public API search, charts, and previews
 │   ├── OnlineTrack.kt           # Online track model and Deezer source
+│   ├── MdundoRepository.kt      # Mdundo search and full-song matching
+│   ├── MusicBrainz.kt           # MusicBrainz recording search
 │   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   └── ArtworkLoader.kt         # Embedded album art loading and cache

@@ -135,6 +135,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _onlineState = MutableStateFlow(OnlineUiState())
     val onlineState: StateFlow<OnlineUiState> = _onlineState.asStateFlow()
 
+    /** Online results shown alongside local matches while searching the library. */
+    private val _webSearchState = MutableStateFlow(OnlineUiState())
+    val webSearchState: StateFlow<OnlineUiState> = _webSearchState.asStateFlow()
+
     private val _onlineSource = MutableStateFlow(OnlineSource.DEEZER)
     val onlineSource: StateFlow<OnlineSource> = _onlineSource.asStateFlow()
 
@@ -222,6 +226,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var onlineLoadJob: Job? = null
     private var onlineLoadMoreJob: Job? = null
     private var onlineSearchJob: Job? = null
+    private var webSearchJob: Job? = null
+    private var webSearchVersion = 0
     private var musicBrainzSearchJob: Job? = null
     private var mdundoSearchJob: Job? = null
     private var deezerPlayJob: Job? = null
@@ -387,6 +393,75 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setQuery(value: String) {
         _query.value = value
+        searchWebTracks(value)
+    }
+
+    fun retryWebSearch() {
+        searchWebTracks(_query.value, debounce = false)
+    }
+
+    private fun searchWebTracks(query: String, debounce: Boolean = true) {
+        val trimmed = query.trim()
+        val requestVersion = ++webSearchVersion
+        webSearchJob?.cancel()
+        if (trimmed.isEmpty()) {
+            _webSearchState.value = OnlineUiState()
+            return
+        }
+        _webSearchState.value = OnlineUiState(isLoading = true)
+        webSearchJob = viewModelScope.launch {
+            if (debounce) delay(SEARCH_DEBOUNCE_MS)
+            if (!isActive ||
+                requestVersion != webSearchVersion ||
+                _query.value.trim() != trimmed
+            ) {
+                return@launch
+            }
+            val result = deezerRepository.searchTracks(
+                query = trimmed,
+                limit = DEFAULT_WEB_SEARCH_LIMIT,
+            )
+            if (!isActive ||
+                requestVersion != webSearchVersion ||
+                _query.value.trim() != trimmed
+            ) {
+                return@launch
+            }
+            val page = result.getOrNull()
+            val error = result.exceptionOrNull()
+            if (error is CancellationException) throw error
+            if (page != null) {
+                var items = page.items
+                if (items.isEmpty()) {
+                    items = searchMusicBrainzFallback(trimmed)
+                    if (!isActive ||
+                        requestVersion != webSearchVersion ||
+                        _query.value.trim() != trimmed
+                    ) {
+                        return@launch
+                    }
+                }
+                _webSearchState.value = OnlineUiState(
+                    tracks = items.take(DEFAULT_WEB_SEARCH_LIMIT),
+                    isLoading = false,
+                    errorMessage = null,
+                    hasLoaded = true,
+                )
+            } else {
+                Log.e("DanielsMusicOnline", "Failed to search online tracks from library", error)
+                val message = if (error is NoInternetException) {
+                    "No internet connection. Couldn't search online."
+                } else {
+                    "Couldn't search online tracks."
+                }
+                _webSearchState.value = OnlineUiState(
+                    tracks = emptyList(),
+                    isLoading = false,
+                    errorMessage = message,
+                    hasLoaded = false,
+                )
+            }
+        }
     }
 
     fun setSortMode(mode: SortMode) {
@@ -1164,6 +1239,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 var downloadTrack = track
                 var downloadUrl = track.downloadUrl.orEmpty()
+                var isFullLength = track.isMdundoTrack || track.isMusicBrainzTrack
                 if (track.isMusicBrainzTrack) {
                     // MusicBrainz has no audio files, so resolve a full song from Mdundo
                     // instead of downloading a Deezer preview.
@@ -1204,12 +1280,37 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _messages.tryEmit(downloadFailureMessage(resolveError))
                         return@launch
                     }
-                    downloadUrl = freshTrack.audioUrl
-                    if (downloadUrl.isBlank()) {
-                        _messages.tryEmit("Preview unavailable for this track")
-                        return@launch
-                    }
                     downloadTrack = freshTrack
+                    // Prefer a full-length match when one is available; otherwise save the preview.
+                    val fullLengthMatch = try {
+                        findMdundoFullAudioMatch(
+                            client = mdundoClient,
+                            artist = freshTrack.artistName,
+                            title = freshTrack.name,
+                            durationMs = freshTrack.durationMs,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(
+                            "DanielsMusicOnline",
+                            "Failed to find full audio for Deezer track",
+                            e,
+                        )
+                        null
+                    }
+                    val fullLengthUrl = fullLengthMatch?.downloadUrl?.takeIf { it.isNotBlank() }
+                        ?: fullLengthMatch?.audioUrl?.takeIf { it.isNotBlank() }
+                    if (fullLengthUrl != null) {
+                        downloadUrl = fullLengthUrl
+                        isFullLength = true
+                    } else {
+                        downloadUrl = freshTrack.audioUrl
+                        if (downloadUrl.isBlank()) {
+                            _messages.tryEmit("Preview unavailable for this track")
+                            return@launch
+                        }
+                    }
                 }
                 if (downloadUrl.isBlank()) {
                     _messages.tryEmit("Download isn't available for this track")
@@ -1250,7 +1351,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         _messages.tryEmit(
-                            if (track.isMdundoTrack || track.isMusicBrainzTrack) {
+                            if (isFullLength) {
                                 "Downloaded to Music"
                             } else {
                                 "Downloaded preview to Music"
@@ -1512,6 +1613,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
         const val DEFAULT_ONLINE_LIMIT = 25
+        const val DEFAULT_WEB_SEARCH_LIMIT = 12
         const val DEFAULT_MUSICBRAINZ_LIMIT = 10
         const val DEFAULT_MDUNDO_LIMIT = 40
         const val MAX_SEARCH_CACHE_ENTRIES = 32

@@ -257,7 +257,7 @@ private fun OnlineTrackList(
 }
 
 @Composable
-private fun OnlineTrackRow(
+internal fun OnlineTrackRow(
     track: OnlineTrack,
     isCurrent: Boolean,
     isPlaying: Boolean,

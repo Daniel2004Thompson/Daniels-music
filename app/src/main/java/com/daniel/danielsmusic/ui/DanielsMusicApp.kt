@@ -38,6 +38,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
+    val webSearchState by viewModel.webSearchState.collectAsStateWithLifecycle()
     val onlineSource by viewModel.onlineSource.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
     val musicBrainzState by viewModel.musicBrainzState.collectAsStateWithLifecycle()
@@ -345,6 +346,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             errorMessage = errorMessage,
             playerState = playerState,
             onlineState = selectedOnlineState,
+            webSearchState = webSearchState,
             onlineSource = onlineSource,
             onlineQuery = onlineQuery,
             downloadedOnlineIds = downloadedOnlineIds,
@@ -363,6 +365,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOnlineTrackClick = viewModel::playOnlineTrack,
             onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
             onRetryOnline = viewModel::retryOnlineTracks,
+            onRetryWebSearch = viewModel::retryWebSearch,
             onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
             onSortModeChange = viewModel::setSortMode,
             onFilterChange = viewModel::setLibraryFilter,
