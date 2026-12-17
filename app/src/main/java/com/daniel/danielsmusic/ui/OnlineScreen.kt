@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -70,6 +71,7 @@ fun OnlineScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenAudiomack: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -103,7 +105,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Search Deezer previews, or open YouTube, YouTube Music and Mdundo",
+                                text = "Search Deezer previews, or open YouTube, YouTube Music, Mdundo and Audiomack",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -212,6 +214,12 @@ fun OnlineScreen(
                             icon = Icons.Rounded.LibraryMusic,
                             onClick = { onOpenMdundo(query) },
                         )
+                        PillChip(
+                            label = "Audiomack",
+                            selected = false,
+                            icon = Icons.Rounded.MusicNote,
+                            onClick = { onOpenAudiomack(query) },
+                        )
                     }
                 }
             },
@@ -250,6 +258,7 @@ fun OnlineScreen(
                     onLoadMore = onLoadMoreOnline,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
+                    onOpenAudiomack = onOpenAudiomack,
                 )
             }
         }

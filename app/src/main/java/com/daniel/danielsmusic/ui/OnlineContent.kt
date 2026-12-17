@@ -73,6 +73,7 @@ internal fun OnlineContent(
     onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenAudiomack: (String) -> Unit,
 ) {
     val context = LocalContext.current
     when {
@@ -96,7 +97,7 @@ internal fun OnlineContent(
             title = "No matching tracks",
             message = when (source) {
                 OnlineSource.DEEZER ->
-                    "No matching Deezer tracks found. Try another search or check YouTube/Mdundo below."
+                    "No matching Deezer tracks found. Try another search or check YouTube, Mdundo or Audiomack below."
             },
             actionLabel = "Clear search",
             onAction = onClearSearch,
@@ -105,6 +106,7 @@ internal fun OnlineContent(
                     query = query,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
+                    onOpenAudiomack = onOpenAudiomack,
                 )
             },
             colors = BrandColors.Lagoon,
@@ -135,6 +137,7 @@ internal fun OnlineContent(
             onLicenseClick = { url -> openExternalUrl(context, url) },
             onOpenYouTube = onOpenYouTube,
             onOpenMdundo = onOpenMdundo,
+            onOpenAudiomack = onOpenAudiomack,
         )
     }
 }
@@ -158,6 +161,7 @@ private fun OnlineTrackList(
     onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenAudiomack: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -184,6 +188,7 @@ private fun OnlineTrackList(
                     query = query,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
+                    onOpenAudiomack = onOpenAudiomack,
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
@@ -494,6 +499,7 @@ private fun OnlineYouTubeLinks(
     query: String,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenAudiomack: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trimmedQuery = query.trim()
@@ -526,13 +532,25 @@ private fun OnlineYouTubeLinks(
             )
         }
         Spacer(Modifier.height(8.dp))
-        PillChip(
-            label = "Mdundo",
-            selected = false,
-            icon = Icons.Rounded.LibraryMusic,
-            onClick = { onOpenMdundo(trimmedQuery) },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillChip(
+                label = "Mdundo",
+                selected = false,
+                icon = Icons.Rounded.LibraryMusic,
+                onClick = { onOpenMdundo(trimmedQuery) },
+                modifier = Modifier.weight(1f),
+            )
+            PillChip(
+                label = "Audiomack",
+                selected = false,
+                icon = Icons.Rounded.LibraryMusic,
+                onClick = { onOpenAudiomack(trimmedQuery) },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

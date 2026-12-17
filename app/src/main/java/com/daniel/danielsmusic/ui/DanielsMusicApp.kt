@@ -89,9 +89,11 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
+    var showAudiomack by rememberSaveable { mutableStateOf(false) }
     var youtubeInitialQuery by rememberSaveable { mutableStateOf("") }
     var youtubeMusicMode by rememberSaveable { mutableStateOf(false) }
     var mdundoInitialQuery by rememberSaveable { mutableStateOf("") }
+    var audiomackInitialQuery by rememberSaveable { mutableStateOf("") }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val openYouTube: (String, Boolean) -> Unit = { query, musicOnly ->
@@ -105,6 +107,12 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         mdundoInitialQuery = query
         viewModel.pausePlayback()
         showMdundo = true
+    }
+
+    val openAudiomack: (String) -> Unit = { query ->
+        audiomackInitialQuery = query
+        viewModel.pausePlayback()
+        showAudiomack = true
     }
 
     val openPlaylist = playlists.firstOrNull { playlist -> playlist.id == openPlaylistId }
@@ -233,6 +241,12 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             initialQuery = mdundoInitialQuery,
             onBack = { showMdundo = false },
         )
+    } else if (showAudiomack) {
+        BackHandler { showAudiomack = false }
+        AudiomackScreen(
+            initialQuery = audiomackInitialQuery,
+            onBack = { showAudiomack = false },
+        )
     } else if (showOnline) {
         BackHandler { showOnline = false }
         OnlineScreen(
@@ -256,6 +270,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
             onOpenMdundo = openMdundo,
+            onOpenAudiomack = openAudiomack,
         )
     } else if (showDownloads) {
         BackHandler { showDownloads = false }
@@ -297,6 +312,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenDownloads = { showDownloads = true },
             onOpenYouTube = openYouTube,
             onOpenMdundo = openMdundo,
+            onOpenAudiomack = openAudiomack,
             onQueryChange = viewModel::setQuery,
             onOnlineQueryChange = viewModel::setOnlineQuery,
             onOnlineTrackClick = viewModel::playOnlineTrack,
