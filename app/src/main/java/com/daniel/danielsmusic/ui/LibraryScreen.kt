@@ -161,7 +161,11 @@ fun LibraryScreen(
             containerColor = Color.Transparent,
             topBar = {
                 LibraryHeader(
-                    songCount = if (isOnline) onlineState.tracks.size else songs.size,
+                    songCount = when {
+                        isOnline -> onlineState.tracks.size
+                        query.isNotBlank() -> songs.size + webSearchState.tracks.size
+                        else -> songs.size
+                    },
                     query = activeQuery,
                     sortMode = sortMode,
                     libraryFilter = libraryFilter,
@@ -694,51 +698,10 @@ private fun LibrarySearchResults(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item(key = "search-local-header") {
-            SectionLabel(
-                title = "On this device",
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
-                trailing = {
-                    Text(
-                        text = "${localSongs.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSurfaceVariant,
-                    )
-                },
-            )
-        }
-
-        if (localSongs.isEmpty()) {
-            item(key = "search-local-empty") {
-                Text(
-                    text = "No local matches. Online results appear below.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                )
-            }
-        } else {
-            items(items = localSongs, key = { song -> "local-${song.id}" }) { song ->
-                SongRow(
-                    song = song,
-                    isCurrent = song.id == currentSongId,
-                    isPlaying = isPlaying,
-                    isFavorite = song.id in favoriteIds,
-                    onClick = { onSongClick(song) },
-                    onToggleFavorite = { onToggleFavorite(song.id) },
-                    onPlayNext = { onPlayNext(song) },
-                    onAddToQueue = { onAddToQueue(song) },
-                    onAddToPlaylist = { onAddToPlaylist(song) },
-                    onRename = { onRename(song) },
-                    onShare = { onShare(song) },
-                )
-            }
-        }
-
         item(key = "search-web-header") {
             SectionLabel(
                 title = "From the internet",
-                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
                 trailing = {
                     if (!webState.isLoading && webState.tracks.isNotEmpty()) {
                         Text(
@@ -832,6 +795,47 @@ private fun LibrarySearchResults(
                         onLicenseClick = { url -> openExternalUrl(context, url) },
                     )
                 }
+            }
+        }
+
+        item(key = "search-local-header") {
+            SectionLabel(
+                title = "On this device",
+                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+                trailing = {
+                    Text(
+                        text = "${localSongs.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                },
+            )
+        }
+
+        if (localSongs.isEmpty()) {
+            item(key = "search-local-empty") {
+                Text(
+                    text = "No local matches.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
+        } else {
+            items(items = localSongs, key = { song -> "local-${song.id}" }) { song ->
+                SongRow(
+                    song = song,
+                    isCurrent = song.id == currentSongId,
+                    isPlaying = isPlaying,
+                    isFavorite = song.id in favoriteIds,
+                    onClick = { onSongClick(song) },
+                    onToggleFavorite = { onToggleFavorite(song.id) },
+                    onPlayNext = { onPlayNext(song) },
+                    onAddToQueue = { onAddToQueue(song) },
+                    onAddToPlaylist = { onAddToPlaylist(song) },
+                    onRename = { onRename(song) },
+                    onShare = { onShare(song) },
+                )
             }
         }
     }
