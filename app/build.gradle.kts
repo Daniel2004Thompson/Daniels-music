@@ -14,8 +14,8 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 16
-        versionName = "6.1.0"
+        versionCode = 17
+        versionName = "6.1.1"
     }
 
     buildTypes {
