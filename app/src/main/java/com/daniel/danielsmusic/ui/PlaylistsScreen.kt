@@ -61,7 +61,6 @@ import com.daniel.danielsmusic.player.PlayerUiState
 fun PlaylistsScreen(
     playlists: List<Playlist>,
     playerState: PlayerUiState,
-    onBack: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (Long, String) -> Unit,
@@ -71,6 +70,7 @@ fun PlaylistsScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onSelectTab: (MainTab) -> Unit,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
@@ -85,17 +85,9 @@ fun PlaylistsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                    )
-
-                    Spacer(Modifier.width(14.dp))
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Playlists",
@@ -118,15 +110,15 @@ fun PlaylistsScreen(
                 }
             },
             bottomBar = {
-                if (playerState.hasCurrentSong) {
-                    MiniPlayer(
-                        state = playerState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onOpenNowPlaying = onOpenNowPlaying,
-                    )
-                }
+                MainBottomArea(
+                    selectedTab = MainTab.PLAYLISTS,
+                    playerState = playerState,
+                    onSelectTab = onSelectTab,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                )
             },
         ) { innerPadding ->
             Box(
@@ -138,9 +130,7 @@ fun PlaylistsScreen(
                     EmptyPlaylistsState(onCreate = { showCreateDialog = true })
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

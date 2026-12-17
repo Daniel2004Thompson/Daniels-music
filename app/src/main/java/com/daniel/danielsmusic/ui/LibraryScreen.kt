@@ -144,6 +144,7 @@ fun LibraryScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onSelectTab: (MainTab) -> Unit,
 ) {
     val context = LocalContext.current
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
@@ -177,23 +178,18 @@ fun LibraryScreen(
                     onThemeModeChange = onThemeModeChange,
                     onDynamicColorChange = onDynamicColorChange,
                     onAddFolder = onAddFolder,
-                    onOpenPlaylists = onOpenPlaylists,
-                    downloadsCount = downloadsCount,
-                    onOpenOnline = onOpenOnline,
-                    onOpenMusicBrainz = onOpenMusicBrainz,
-                    onOpenDownloads = onOpenDownloads,
                 )
             },
             bottomBar = {
-                if (playerState.hasCurrentSong) {
-                    MiniPlayer(
-                        state = playerState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onOpenNowPlaying = onOpenNowPlaying,
-                    )
-                }
+                MainBottomArea(
+                    selectedTab = MainTab.LIBRARY,
+                    playerState = playerState,
+                    onSelectTab = onSelectTab,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                )
             },
         ) { innerPadding ->
             Box(
@@ -319,11 +315,6 @@ private fun LibraryHeader(
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onAddFolder: () -> Unit,
-    onOpenPlaylists: () -> Unit,
-    downloadsCount: Int,
-    onOpenOnline: () -> Unit,
-    onOpenMusicBrainz: () -> Unit,
-    onOpenDownloads: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var settingsMenuExpanded by remember { mutableStateOf(false) }
@@ -368,15 +359,6 @@ private fun LibraryHeader(
                     color = scheme.onSurfaceVariant,
                 )
             }
-
-            GlassIconButton(
-                icon = Icons.Rounded.QueueMusic,
-                contentDescription = "Playlists",
-                onClick = onOpenPlaylists,
-                size = 40.dp,
-            )
-
-            Spacer(Modifier.width(8.dp))
 
             Box {
                 GlassIconButton(
@@ -448,7 +430,7 @@ private fun LibraryHeader(
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
                 Text(
-                    text = "Daniels Music Search",
+                    text = "Search songs, artists, albums",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -508,7 +490,7 @@ private fun LibraryHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LibraryFilter.entries
-                    .sortedBy { filter -> if (filter == LibraryFilter.ONLINE) 0 else 1 }
+                    .filter { filter -> filter != LibraryFilter.ONLINE }
                     .forEach { filter ->
                         PillChip(
                             label = filter.label,
@@ -564,104 +546,6 @@ private fun LibraryHeader(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            QuickActionCard(
-                title = "Daniels Music Search",
-                subtitle = if (libraryFilter == LibraryFilter.ONLINE) {
-                    "Popular & search"
-                } else {
-                    "Search & download"
-                },
-                icon = Icons.Rounded.Public,
-                colors = BrandColors.Button,
-                onClick = onOpenOnline,
-                modifier = Modifier.width(230.dp),
-            )
-            QuickActionCard(
-                title = "Downloads",
-                subtitle = when (downloadsCount) {
-                    0 -> "Saved offline"
-                    1 -> "1 track saved"
-                    else -> "$downloadsCount tracks saved"
-                },
-                icon = Icons.Rounded.Download,
-                colors = BrandColors.Lagoon,
-                onClick = onOpenDownloads,
-                modifier = Modifier.width(154.dp),
-            )
-            QuickActionCard(
-                title = "MusicBrainz",
-                subtitle = "Search recordings",
-                icon = Icons.Rounded.Public,
-                colors = BrandColors.Sunset,
-                onClick = onOpenMusicBrainz,
-                modifier = Modifier.width(154.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickActionCard(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    colors: List<Color>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BrandCard(
-        modifier = modifier.height(72.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = colors,
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            Spacer(Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 

@@ -46,6 +46,7 @@ fun MiniPlayer(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    includeNavigationBarPadding: Boolean = true,
 ) {
     val progress = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -58,7 +59,13 @@ fun MiniPlayer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .then(
+                if (includeNavigationBarPadding) {
+                    Modifier.navigationBarsPadding()
+                } else {
+                    Modifier
+                },
+            )
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
     ) {
         Surface(

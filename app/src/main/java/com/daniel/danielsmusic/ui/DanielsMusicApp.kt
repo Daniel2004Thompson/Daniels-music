@@ -89,10 +89,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var autoRequested by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
-    var showPlaylists by rememberSaveable { mutableStateOf(false) }
-    var showOnline by rememberSaveable { mutableStateOf(false) }
     var showMusicBrainz by rememberSaveable { mutableStateOf(false) }
-    var showDownloads by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
     var showAudiomack by rememberSaveable { mutableStateOf(false) }
@@ -100,6 +97,15 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var youtubeMusicMode by rememberSaveable { mutableStateOf(false) }
     var audiomackInitialQuery by rememberSaveable { mutableStateOf("") }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedTabName by rememberSaveable { mutableStateOf(MainTab.LIBRARY.name) }
+    val selectedTab = MainTab.entries.firstOrNull { tab -> tab.name == selectedTabName }
+        ?: MainTab.LIBRARY
+    val selectTab: (MainTab) -> Unit = { tab ->
+        selectedTabName = tab.name
+        if (tab != MainTab.PLAYLISTS) {
+            openPlaylistId = null
+        }
+    }
 
     val openYouTube: (String, Boolean) -> Unit = { query, musicOnly ->
         youtubeInitialQuery = query
@@ -149,8 +155,8 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         }
     }
 
-    LaunchedEffect(showOnline) {
-        if (showOnline) {
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == MainTab.SEARCH) {
             viewModel.openOnlineTracks()
         }
     }
@@ -216,31 +222,6 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
-    } else if (showPlaylists) {
-        BackHandler {
-            showPlaylists = false
-            openPlaylistId = null
-        }
-        PlaylistsScreen(
-            playlists = playlists,
-            playerState = playerState,
-            onBack = {
-                showPlaylists = false
-                openPlaylistId = null
-            },
-            onOpenPlaylist = { playlistId -> openPlaylistId = playlistId },
-            onCreatePlaylist = { name ->
-                viewModel.createPlaylist(name)
-                Unit
-            },
-            onRenamePlaylist = viewModel::renamePlaylist,
-            onDeletePlaylist = viewModel::deletePlaylist,
-            onPlayPlaylist = { playlistId -> viewModel.playPlaylist(playlistId) },
-            onTogglePlayPause = viewModel::togglePlayPause,
-            onPrevious = viewModel::skipPrevious,
-            onNext = viewModel::skipNext,
-            onOpenNowPlaying = { showNowPlaying = true },
-        )
     } else if (showYouTube) {
         BackHandler { showYouTube = false }
         YouTubeScreen(
@@ -296,107 +277,123 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenMdundo = openMdundo,
             onOpenAudiomack = openAudiomack,
         )
-    } else if (showOnline) {
-        BackHandler { showOnline = false }
-        OnlineScreen(
-            state = selectedOnlineState,
-            source = onlineSource,
-            query = onlineQuery,
-            downloadedIds = downloadedOnlineIds,
-            downloadProgress = onlineDownloadProgress,
-            playerState = playerState,
-            hasMoreOnline = onlineHasMore,
-            isLoadingMoreOnline = isLoadingMoreOnline,
-            onBack = { showOnline = false },
-            onSourceChange = viewModel::setOnlineSource,
-            onQueryChange = viewModel::setOnlineQuery,
-            onTrackClick = viewModel::playOnlineTrack,
-            onTogglePlayPause = viewModel::togglePlayPause,
-            onDownload = viewModel::downloadOnlineTrack,
-            onRetry = viewModel::retryOnlineTracks,
-            onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
-            onPrevious = viewModel::skipPrevious,
-            onNext = viewModel::skipNext,
-            onOpenNowPlaying = { showNowPlaying = true },
-            onOpenYouTube = openYouTube,
-            onOpenMusicBrainz = openMusicBrainz,
-            onOpenMdundo = openMdundo,
-            onOpenAudiomack = openAudiomack,
-        )
-    } else if (showDownloads) {
-        BackHandler { showDownloads = false }
-        DownloadsScreen(
-            tracks = downloadedOnlineTracks,
-            playerState = playerState,
-            onBack = { showDownloads = false },
-            onTrackClick = viewModel::playDownloadedTrack,
-            onTogglePlayPause = viewModel::togglePlayPause,
-            onOpenOnline = {
-                showDownloads = false
-                showOnline = true
-            },
-            onPrevious = viewModel::skipPrevious,
-            onNext = viewModel::skipNext,
-            onOpenNowPlaying = { showNowPlaying = true },
-        )
     } else {
-        LibraryScreen(
-            songs = songs,
-            query = query,
-            sortMode = sortMode,
-            libraryFilter = libraryFilter,
-            favoriteIds = favoriteIds,
-            playlists = playlists,
-            themeMode = themeMode,
-            dynamicColor = dynamicColor,
-            isLoading = isLoading,
-            errorMessage = errorMessage,
-            playerState = playerState,
-            onlineState = selectedOnlineState,
-            webSearchState = webSearchState,
-            onlineSource = onlineSource,
-            onlineQuery = onlineQuery,
-            downloadedOnlineIds = downloadedOnlineIds,
-            onlineDownloadProgress = onlineDownloadProgress,
-            onlineHasMore = onlineHasMore,
-            isLoadingMoreOnline = isLoadingMoreOnline,
-            downloadsCount = downloadedOnlineTracks.size,
-            onOpenOnline = { showOnline = true },
-            onOpenMusicBrainz = { openMusicBrainz("") },
-            onOpenDownloads = { showDownloads = true },
-            onOpenYouTube = openYouTube,
-            onOpenMdundo = openMdundo,
-            onOpenAudiomack = openAudiomack,
-            onQueryChange = viewModel::setQuery,
-            onOnlineQueryChange = viewModel::setOnlineQuery,
-            onOnlineTrackClick = viewModel::playOnlineTrack,
-            onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
-            onRetryOnline = viewModel::retryOnlineTracks,
-            onRetryWebSearch = viewModel::retryWebSearch,
-            onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
-            onSortModeChange = viewModel::setSortMode,
-            onFilterChange = viewModel::setLibraryFilter,
-            onThemeModeChange = viewModel::setThemeMode,
-            onDynamicColorChange = viewModel::setDynamicColor,
-            onSongClick = viewModel::playSong,
-            onPlayAllShuffled = viewModel::playAllShuffled,
-            onToggleFavorite = viewModel::toggleFavorite,
-            onPlayNext = viewModel::playNext,
-            onAddToQueue = viewModel::addToQueue,
-            onAddToPlaylist = viewModel::addSongToPlaylist,
-            onCreatePlaylistWithSong = { name, songId ->
-                viewModel.createPlaylist(name, songId)
-                Unit
-            },
-            onAddFolder = { folderPickerLauncher.launch(Unit) },
-            onRenameSong = viewModel::renameSong,
-            onOpenPlaylists = { showPlaylists = true },
-            onRetry = viewModel::loadSongs,
-            onTogglePlayPause = viewModel::togglePlayPause,
-            onPrevious = viewModel::skipPrevious,
-            onNext = viewModel::skipNext,
-            onOpenNowPlaying = { showNowPlaying = true },
-        )
+        BackHandler(enabled = selectedTab != MainTab.LIBRARY) {
+            selectedTabName = MainTab.LIBRARY.name
+        }
+        when (selectedTab) {
+            MainTab.PLAYLISTS -> PlaylistsScreen(
+                playlists = playlists,
+                playerState = playerState,
+                onOpenPlaylist = { playlistId -> openPlaylistId = playlistId },
+                onCreatePlaylist = { name ->
+                    viewModel.createPlaylist(name)
+                    Unit
+                },
+                onRenamePlaylist = viewModel::renamePlaylist,
+                onDeletePlaylist = viewModel::deletePlaylist,
+                onPlayPlaylist = { playlistId -> viewModel.playPlaylist(playlistId) },
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onPrevious = viewModel::skipPrevious,
+                onNext = viewModel::skipNext,
+                onOpenNowPlaying = { showNowPlaying = true },
+                onSelectTab = selectTab,
+            )
+            MainTab.SEARCH -> OnlineScreen(
+                state = selectedOnlineState,
+                source = onlineSource,
+                query = onlineQuery,
+                downloadedIds = downloadedOnlineIds,
+                downloadProgress = onlineDownloadProgress,
+                playerState = playerState,
+                hasMoreOnline = onlineHasMore,
+                isLoadingMoreOnline = isLoadingMoreOnline,
+                onSourceChange = viewModel::setOnlineSource,
+                onQueryChange = viewModel::setOnlineQuery,
+                onTrackClick = viewModel::playOnlineTrack,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onDownload = viewModel::downloadOnlineTrack,
+                onRetry = viewModel::retryOnlineTracks,
+                onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
+                onPrevious = viewModel::skipPrevious,
+                onNext = viewModel::skipNext,
+                onOpenNowPlaying = { showNowPlaying = true },
+                onOpenYouTube = openYouTube,
+                onOpenMusicBrainz = openMusicBrainz,
+                onOpenMdundo = openMdundo,
+                onOpenAudiomack = openAudiomack,
+                onSelectTab = selectTab,
+            )
+            MainTab.DOWNLOADS -> DownloadsScreen(
+                tracks = downloadedOnlineTracks,
+                playerState = playerState,
+                onTrackClick = viewModel::playDownloadedTrack,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onOpenOnline = { selectTab(MainTab.SEARCH) },
+                onPrevious = viewModel::skipPrevious,
+                onNext = viewModel::skipNext,
+                onOpenNowPlaying = { showNowPlaying = true },
+                onSelectTab = selectTab,
+            )
+            MainTab.LIBRARY -> LibraryScreen(
+                songs = songs,
+                query = query,
+                sortMode = sortMode,
+                libraryFilter = libraryFilter,
+                favoriteIds = favoriteIds,
+                playlists = playlists,
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                playerState = playerState,
+                onlineState = selectedOnlineState,
+                webSearchState = webSearchState,
+                onlineSource = onlineSource,
+                onlineQuery = onlineQuery,
+                downloadedOnlineIds = downloadedOnlineIds,
+                onlineDownloadProgress = onlineDownloadProgress,
+                onlineHasMore = onlineHasMore,
+                isLoadingMoreOnline = isLoadingMoreOnline,
+                downloadsCount = downloadedOnlineTracks.size,
+                onOpenOnline = { selectTab(MainTab.SEARCH) },
+                onOpenMusicBrainz = { openMusicBrainz("") },
+                onOpenDownloads = { selectTab(MainTab.DOWNLOADS) },
+                onOpenYouTube = openYouTube,
+                onOpenMdundo = openMdundo,
+                onOpenAudiomack = openAudiomack,
+                onQueryChange = viewModel::setQuery,
+                onOnlineQueryChange = viewModel::setOnlineQuery,
+                onOnlineTrackClick = viewModel::playOnlineTrack,
+                onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
+                onRetryOnline = viewModel::retryOnlineTracks,
+                onRetryWebSearch = viewModel::retryWebSearch,
+                onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
+                onSortModeChange = viewModel::setSortMode,
+                onFilterChange = viewModel::setLibraryFilter,
+                onThemeModeChange = viewModel::setThemeMode,
+                onDynamicColorChange = viewModel::setDynamicColor,
+                onSongClick = viewModel::playSong,
+                onPlayAllShuffled = viewModel::playAllShuffled,
+                onToggleFavorite = viewModel::toggleFavorite,
+                onPlayNext = viewModel::playNext,
+                onAddToQueue = viewModel::addToQueue,
+                onAddToPlaylist = viewModel::addSongToPlaylist,
+                onCreatePlaylistWithSong = { name, songId ->
+                    viewModel.createPlaylist(name, songId)
+                    Unit
+                },
+                onAddFolder = { folderPickerLauncher.launch(Unit) },
+                onRenameSong = viewModel::renameSong,
+                onOpenPlaylists = { selectTab(MainTab.PLAYLISTS) },
+                onRetry = viewModel::loadSongs,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onPrevious = viewModel::skipPrevious,
+                onNext = viewModel::skipNext,
+                onOpenNowPlaying = { showNowPlaying = true },
+                onSelectTab = selectTab,
+            )
+        }
     }
 }
 

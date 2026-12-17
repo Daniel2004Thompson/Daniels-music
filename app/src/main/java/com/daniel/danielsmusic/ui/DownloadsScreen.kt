@@ -52,13 +52,13 @@ import com.daniel.danielsmusic.player.PlayerUiState
 fun DownloadsScreen(
     tracks: List<OnlineTrack>,
     playerState: PlayerUiState,
-    onBack: () -> Unit,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenOnline: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onSelectTab: (MainTab) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -70,17 +70,9 @@ fun DownloadsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                    )
-
-                    Spacer(Modifier.width(14.dp))
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Downloads",
@@ -99,23 +91,18 @@ fun DownloadsScreen(
                         )
                     }
 
-                    GlassIconButton(
-                        icon = Icons.Rounded.Public,
-                        contentDescription = "Stream online",
-                        onClick = onOpenOnline,
-                    )
                 }
             },
             bottomBar = {
-                if (playerState.hasCurrentSong) {
-                    MiniPlayer(
-                        state = playerState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onOpenNowPlaying = onOpenNowPlaying,
-                    )
-                }
+                MainBottomArea(
+                    selectedTab = MainTab.DOWNLOADS,
+                    playerState = playerState,
+                    onSelectTab = onSelectTab,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                )
             },
         ) { innerPadding ->
             Box(
@@ -127,9 +114,7 @@ fun DownloadsScreen(
                     EmptyDownloadsState(onOpenOnline = onOpenOnline)
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,

@@ -56,7 +56,11 @@ class LibraryPreferences(context: Context) {
 
     fun loadLibraryFilter(): LibraryFilter =
         prefs.getString(KEY_FILTER, null)
-            ?.let { value -> LibraryFilter.entries.firstOrNull { it.name == value } }
+            ?.let { value ->
+                LibraryFilter.entries.firstOrNull { filter ->
+                    filter.name == value && filter != LibraryFilter.ONLINE
+                }
+            }
             ?: LibraryFilter.ALL
 
     fun saveLibraryFilter(filter: LibraryFilter) {

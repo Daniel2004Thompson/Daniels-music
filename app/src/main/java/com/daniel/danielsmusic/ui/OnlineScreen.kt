@@ -59,7 +59,6 @@ fun OnlineScreen(
     playerState: PlayerUiState,
     hasMoreOnline: Boolean,
     isLoadingMoreOnline: Boolean,
-    onBack: () -> Unit,
     onSourceChange: (OnlineSource) -> Unit,
     onQueryChange: (String) -> Unit,
     onTrackClick: (OnlineTrack) -> Unit,
@@ -74,6 +73,7 @@ fun OnlineScreen(
     onOpenMusicBrainz: (String) -> Unit,
     onOpenMdundo: (String) -> Unit,
     onOpenAudiomack: (String) -> Unit,
+    onSelectTab: (MainTab) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -85,20 +85,12 @@ fun OnlineScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        GlassIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            onClick = onBack,
-                        )
-
-                        Spacer(Modifier.width(14.dp))
-
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Daniels Music Search",
@@ -236,15 +228,15 @@ fun OnlineScreen(
                 }
             },
             bottomBar = {
-                if (playerState.hasCurrentSong) {
-                    MiniPlayer(
-                        state = playerState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onPrevious = onPrevious,
-                        onNext = onNext,
-                        onOpenNowPlaying = onOpenNowPlaying,
-                    )
-                }
+                MainBottomArea(
+                    selectedTab = MainTab.SEARCH,
+                    playerState = playerState,
+                    onSelectTab = onSelectTab,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                )
             },
         ) { innerPadding ->
             Box(
