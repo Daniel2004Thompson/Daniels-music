@@ -2,6 +2,7 @@
 
 package com.daniel.danielsmusic.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -101,7 +103,7 @@ fun OnlineScreen(
                                 color = scheme.onBackground,
                             )
                             Text(
-                                text = "Search Deezer previews, or open Mdundo",
+                                text = "Search Deezer previews, or open YouTube, YouTube Music and Mdundo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -179,7 +181,9 @@ fun OnlineScreen(
                     Spacer(Modifier.height(10.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OnlineSource.entries.forEach { onlineSource ->
@@ -188,17 +192,25 @@ fun OnlineScreen(
                                 selected = onlineSource == source,
                                 icon = Icons.Rounded.Public,
                                 onClick = { onSourceChange(onlineSource) },
-                                modifier = Modifier.weight(1f),
-                                horizontalPadding = 8.dp,
                             )
                         }
+                        PillChip(
+                            label = "YouTube",
+                            selected = false,
+                            icon = Icons.Rounded.PlayCircle,
+                            onClick = { onOpenYouTube(query, false) },
+                        )
+                        PillChip(
+                            label = "YouTube Music",
+                            selected = false,
+                            icon = Icons.Rounded.PlayCircle,
+                            onClick = { onOpenYouTube(query, true) },
+                        )
                         PillChip(
                             label = "Mdundo",
                             selected = false,
                             icon = Icons.Rounded.LibraryMusic,
                             onClick = { onOpenMdundo(query) },
-                            modifier = Modifier.weight(1f),
-                            horizontalPadding = 8.dp,
                         )
                     }
                 }
