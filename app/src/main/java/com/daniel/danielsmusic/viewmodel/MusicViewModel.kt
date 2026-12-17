@@ -1562,6 +1562,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playerConnection.seekTo(positionMs)
     }
 
+    fun seekBy(deltaMs: Long) {
+        playerConnection.seekBy(deltaMs)
+    }
+
     fun skipNext() {
         playerConnection.skipNext()
     }

@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
@@ -67,6 +69,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -87,6 +91,7 @@ fun NowPlayingScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
@@ -373,7 +378,11 @@ fun NowPlayingScreen(
                     onSeek = onSeek,
                 )
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(12.dp))
+
+                SkipSecondsControls(onSeekBy = onSeekBy)
+
+                Spacer(Modifier.height(10.dp))
 
                 PlayerControls(
                     state = state,
@@ -455,6 +464,88 @@ private fun SeekBar(
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun SkipSecondsControls(onSeekBy: (Long) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SkipSecondsRow(
+            icon = Icons.Rounded.FastRewind,
+            label = "Rewind",
+            description = "Rewind",
+            seconds = listOf(10, 20, 30),
+            onSeek = { seconds -> onSeekBy(-seconds * 1000L) },
+        )
+        SkipSecondsRow(
+            icon = Icons.Rounded.FastForward,
+            label = "Forward",
+            description = "Fast forward",
+            seconds = listOf(10, 20, 30),
+            onSeek = { seconds -> onSeekBy(seconds * 1000L) },
+        )
+    }
+}
+
+@Composable
+private fun SkipSecondsRow(
+    icon: ImageVector,
+    label: String,
+    description: String,
+    seconds: List<Int>,
+    onSeek: (Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.width(82.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+
+        seconds.forEach { value ->
+            val shape = RoundedCornerShape(50)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
+                    .semantics { contentDescription = "$description $value seconds" }
+                    .clickable { onSeek(value) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "${value}s",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                )
+            }
         }
     }
 }

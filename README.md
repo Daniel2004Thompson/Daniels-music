@@ -9,7 +9,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
-- **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, shuffle (including shuffle all), and repeat (off / all / one).
+- **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.

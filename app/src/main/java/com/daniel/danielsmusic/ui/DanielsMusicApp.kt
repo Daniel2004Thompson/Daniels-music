@@ -187,6 +187,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onSeek = viewModel::seekTo,
+            onSeekBy = viewModel::seekBy,
             onToggleShuffle = viewModel::toggleShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,
             onSetPlaybackSpeed = viewModel::setPlaybackSpeed,

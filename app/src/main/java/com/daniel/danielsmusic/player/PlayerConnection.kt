@@ -181,6 +181,11 @@ class PlayerConnection(
         _state.update { it.copy(positionMs = target) }
     }
 
+    fun seekBy(deltaMs: Long) {
+        val mediaController = controller ?: return
+        seekTo(mediaController.currentPosition.coerceAtLeast(0L) + deltaMs)
+    }
+
     fun skipNext() {
         withController { it.seekToNextMediaItem() }
     }
