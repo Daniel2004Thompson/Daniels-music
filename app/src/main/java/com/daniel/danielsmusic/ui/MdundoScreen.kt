@@ -60,6 +60,7 @@ fun MdundoScreen(
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
@@ -185,6 +186,7 @@ fun MdundoScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

@@ -21,7 +21,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.
 - **Background playback** — Media3 `MediaSessionService` keeps music playing with notification and lock screen controls, plus embedded artwork.
 - **Now Playing screen** — blurred artwork backdrop, swipe left/right to change tracks, favorite toggle, queue access, and full playback controls.
-- **Mini player** — docked progress bar and controls at the bottom of the library.
+- **Mini player** — docked progress bar with previous, play/pause, and next controls at the bottom of the library and other screens.
 - **Themes** — system / dark / light modes plus Material You dynamic color on Android 12+.
 - **Professional app icon** — gradient adaptive icon with safe-zone artwork, legacy PNG fallbacks, Android 13 themed/monochrome icon, and a branded aurora splash screen (system splash on Android 12+ plus a matching animated in-app splash on every version).
 - **Permissions** — asks for audio access at runtime with a friendly explanation screen and a shortcut to app settings if access is denied.

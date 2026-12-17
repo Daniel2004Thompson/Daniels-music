@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,7 @@ import com.daniel.danielsmusic.player.PlayerUiState
 fun MiniPlayer(
     state: PlayerUiState,
     onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
 ) {
@@ -120,7 +122,23 @@ fun MiniPlayer(
                         )
                     }
 
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = onPrevious,
+                        enabled = state.hasPrevious,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            tint = if (state.hasPrevious) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            },
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -159,7 +177,7 @@ fun MiniPlayer(
                     IconButton(
                         onClick = onNext,
                         enabled = state.hasNext,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,

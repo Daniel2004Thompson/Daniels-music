@@ -56,6 +56,7 @@ fun DownloadsScreen(
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenOnline: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
 ) {
@@ -110,6 +111,7 @@ fun DownloadsScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

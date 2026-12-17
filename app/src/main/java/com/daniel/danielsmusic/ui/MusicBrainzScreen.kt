@@ -55,6 +55,7 @@ fun MusicBrainzScreen(
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
@@ -166,6 +167,7 @@ fun MusicBrainzScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

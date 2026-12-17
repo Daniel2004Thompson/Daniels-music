@@ -211,6 +211,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
                 openPlaylistId = null
             },
             onTogglePlayPause = viewModel::togglePlayPause,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
@@ -235,6 +236,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onDeletePlaylist = viewModel::deletePlaylist,
             onPlayPlaylist = { playlistId -> viewModel.playPlaylist(playlistId) },
             onTogglePlayPause = viewModel::togglePlayPause,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
@@ -260,6 +262,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onTogglePlayPause = viewModel::togglePlayPause,
             onDownload = viewModel::downloadOnlineTrack,
             onRetry = viewModel::retryMdundoTracks,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
@@ -285,6 +288,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onTogglePlayPause = viewModel::togglePlayPause,
             onDownload = viewModel::downloadOnlineTrack,
             onRetry = viewModel::retryMusicBrainzTracks,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
@@ -310,6 +314,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onDownload = viewModel::downloadOnlineTrack,
             onRetry = viewModel::retryOnlineTracks,
             onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
             onOpenYouTube = openYouTube,
@@ -329,6 +334,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
                 showDownloads = false
                 showOnline = true
             },
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )
@@ -386,6 +392,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             onOpenPlaylists = { showPlaylists = true },
             onRetry = viewModel::loadSongs,
             onTogglePlayPause = viewModel::togglePlayPause,
+            onPrevious = viewModel::skipPrevious,
             onNext = viewModel::skipNext,
             onOpenNowPlaying = { showNowPlaying = true },
         )

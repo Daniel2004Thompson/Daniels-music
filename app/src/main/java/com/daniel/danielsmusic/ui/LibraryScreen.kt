@@ -141,6 +141,7 @@ fun LibraryScreen(
     onOpenPlaylists: () -> Unit,
     onRetry: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
 ) {
@@ -184,6 +185,7 @@ fun LibraryScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

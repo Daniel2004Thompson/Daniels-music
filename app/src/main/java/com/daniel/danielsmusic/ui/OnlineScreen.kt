@@ -67,6 +67,7 @@ fun OnlineScreen(
     onDownload: (OnlineTrack) -> Unit,
     onRetry: () -> Unit,
     onLoadMoreOnline: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
@@ -237,6 +238,7 @@ fun OnlineScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

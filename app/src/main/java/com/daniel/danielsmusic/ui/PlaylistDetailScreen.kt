@@ -74,6 +74,7 @@ fun PlaylistDetailScreen(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
 ) {
@@ -166,6 +167,7 @@ fun PlaylistDetailScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )

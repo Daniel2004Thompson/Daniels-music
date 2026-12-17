@@ -68,6 +68,7 @@ fun PlaylistsScreen(
     onDeletePlaylist: (Long) -> Unit,
     onPlayPlaylist: (Long) -> Unit,
     onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
 ) {
@@ -121,6 +122,7 @@ fun PlaylistsScreen(
                     MiniPlayer(
                         state = playerState,
                         onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
                         onNext = onNext,
                         onOpenNowPlaying = onOpenNowPlaying,
                     )
