@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Public
@@ -112,6 +113,8 @@ fun LibraryScreen(
     onlineHasMore: Boolean,
     isLoadingMoreOnline: Boolean,
     downloadsCount: Int,
+    syncStatusMessage: String?,
+    onOpenAccount: () -> Unit,
     onOpenOnline: () -> Unit,
     onOpenMusicBrainz: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -177,6 +180,8 @@ fun LibraryScreen(
                     onFilterChange = onFilterChange,
                     onThemeModeChange = onThemeModeChange,
                     onDynamicColorChange = onDynamicColorChange,
+                    syncStatusMessage = syncStatusMessage,
+                    onOpenAccount = onOpenAccount,
                     onAddFolder = onAddFolder,
                 )
             },
@@ -314,6 +319,8 @@ private fun LibraryHeader(
     onFilterChange: (LibraryFilter) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    syncStatusMessage: String?,
+    onOpenAccount: () -> Unit,
     onAddFolder: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -358,6 +365,15 @@ private fun LibraryHeader(
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                 )
+                if (!syncStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = syncStatusMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Box {
@@ -416,6 +432,24 @@ private fun LibraryHeader(
                         onClick = {
                             settingsMenuExpanded = false
                             onAddFolder()
+                        },
+                    )
+                    HorizontalDivider()
+                    Text(
+                        text = "ACCOUNT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Account") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Person, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onOpenAccount()
                         },
                     )
                 }

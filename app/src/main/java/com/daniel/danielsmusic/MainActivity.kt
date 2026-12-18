@@ -18,11 +18,13 @@ import com.daniel.danielsmusic.data.ThemeMode
 import com.daniel.danielsmusic.ui.DanielsMusicApp
 import com.daniel.danielsmusic.ui.DanielsMusicTheme
 import com.daniel.danielsmusic.ui.SplashScreen
+import com.daniel.danielsmusic.viewmodel.AuthViewModel
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MusicViewModel by viewModels()
+    private val authViewModel: AuthViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,7 +75,10 @@ class MainActivity : ComponentActivity() {
                 if (showSplash) {
                     SplashScreen(onFinished = { showSplash = false })
                 } else {
-                    DanielsMusicApp(viewModel = viewModel)
+                    DanielsMusicApp(
+                        viewModel = viewModel,
+                        authViewModel = authViewModel,
+                    )
                 }
             }
         }

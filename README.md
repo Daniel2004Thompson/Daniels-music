@@ -9,6 +9,8 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
+- **Account & cloud sync** — optional Neon Managed Better Auth account with email/password sign-up, verification-code email checks, password sign-in, and “Email me a code” sign-in. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, so offline and signed-out use keep working.
+- **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
@@ -56,9 +58,12 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── OnlineTrack.kt           # Online track model and Deezer source
 │   ├── MdundoRepository.kt      # Mdundo search and full-song matching
 │   ├── MusicBrainz.kt           # MusicBrainz recording search
+│   ├── JamendoRepository.kt     # Optional Jamendo track lookup for synced tracks
 │   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
-│   └── ArtworkLoader.kt         # Embedded album art loading and cache
+│   ├── ArtworkLoader.kt         # Embedded album art loading and cache
+│   ├── auth/                    # Managed Better Auth client, encrypted session store
+│   └── sync/                    # Neon Data API sync queue, manager, and models
 ├── player/
 │   ├── PlaybackService.kt       # MediaSessionService + ExoPlayer
 │   ├── PlayerConnection.kt      # MediaController wrapper exposing a StateFlow
@@ -68,6 +73,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
 │   ├── SplashScreen.kt          # Animated aurora launch screen
 │   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
+│   ├── AccountScreen.kt         # Account, email verification, restore library
 │   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
 │   ├── QueueScreen.kt           # Up Next queue with reorder/remove
 │   ├── PlaylistsScreen.kt       # Playlist list, create/rename/delete
@@ -80,7 +86,8 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── Format.kt                # Duration formatting
 │   └── Theme.kt                 # Dark/light Material 3 + dynamic color
 └── viewmodel/
-    └── MusicViewModel.kt        # Library and playback state
+    ├── MusicViewModel.kt        # Library, playback, sync bridge, restore
+    └── AuthViewModel.kt         # Account and verification UI state
 ```
 
 ## App icon
@@ -109,3 +116,17 @@ This project is not compiled on a phone or in Termux. Instead, GitHub Actions bu
 5. Grant the audio permission on first launch.
 
 The workflow uses JDK 17, the Gradle wrapper, and uploads `app/build/outputs/apk/debug/*.apk`.
+
+### Optional Neon account and sync configuration
+
+Builds read these environment variables into `BuildConfig` and never commit their values:
+
+| Variable | Required for | Notes |
+| --- | --- | --- |
+| `NEON_AUTH_URL` | Accounts | Managed Better Auth base URL, for example `https://<endpoint>/neondb/auth`. |
+| `NEON_DATA_API_URL` | Cloud sync | Neon Data API REST URL; `/rest/v1` is appended when omitted. The endpoint must have Managed Better Auth JWTs enabled. |
+| `JAMENDO_CLIENT_ID` | Restoring legacy Jamendo tracks | Optional; only needed if synced tracks use legacy numeric Jamendo IDs. |
+
+Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. If a value is missing or invalid, the app shows a configuration message in Account and continues to work offline/signed out.
+
+Cloud sync expects `favorites(track_id, title, artist)`, `downloads(track_id, title, artist)`, `playlists(id, name)`, and `playlist_tracks(playlist_id, track_id, title, artist, position)` tables in Neon. The Android client never sends `user_id`; configure row-level security on those tables so each signed-in user can only read and write their own rows.

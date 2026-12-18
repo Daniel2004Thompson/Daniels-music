@@ -19,12 +19,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daniel.danielsmusic.data.audioPermission
+import com.daniel.danielsmusic.data.sync.CloudSyncStatus
+import com.daniel.danielsmusic.viewmodel.AuthScreen
+import com.daniel.danielsmusic.viewmodel.AuthViewModel
 import com.daniel.danielsmusic.viewmodel.MusicViewModel
 import kotlinx.coroutines.flow.collect
 
 @Composable
-fun DanielsMusicApp(viewModel: MusicViewModel) {
+fun DanielsMusicApp(
+    viewModel: MusicViewModel,
+    authViewModel: AuthViewModel,
+) {
     val hasPermission by viewModel.hasPermission.collectAsStateWithLifecycle()
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val restoreUiState by viewModel.restoreUiState.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val allSongs by viewModel.allSongs.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -89,6 +98,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
     var autoRequested by rememberSaveable { mutableStateOf(false) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showAccount by rememberSaveable { mutableStateOf(false) }
     var showMusicBrainz by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
@@ -161,6 +171,16 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         }
     }
 
+    LaunchedEffect(authState.user?.id, authState.sessionGeneration) {
+        viewModel.onAuthStateChanged(authState.user, authState.sessionGeneration)
+    }
+
+    val syncStatusMessage = if (cloudSyncState.status == CloudSyncStatus.FAILED) {
+        cloudSyncState.statusMessage ?: "Sync failed, will retry"
+    } else {
+        null
+    }
+
     if (!hasPermission) {
         PermissionScreen(
             onRequestPermission = { permissionLauncher.launch(audioPermission()) },
@@ -169,7 +189,35 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
         return
     }
 
-    if (showQueue) {
+    if (showAccount) {
+        BackHandler {
+            if (authState.screen != AuthScreen.ACCOUNT) {
+                authViewModel.backToAccount()
+            } else {
+                showAccount = false
+            }
+        }
+        AccountScreen(
+            authState = authState,
+            syncState = cloudSyncState,
+            restoreState = restoreUiState,
+            downloadedOnlineIds = downloadedOnlineIds,
+            onBack = { showAccount = false },
+            onOpenSignIn = authViewModel::showSignIn,
+            onOpenSignUp = authViewModel::showSignUp,
+            onBackToAccount = authViewModel::backToAccount,
+            onSignUp = authViewModel::signUp,
+            onSignIn = authViewModel::signIn,
+            onRequestEmailCode = authViewModel::requestEmailSignInCode,
+            onVerifyOtp = authViewModel::verifyOtp,
+            onResendOtp = authViewModel::resendOtp,
+            onClearError = authViewModel::clearError,
+            onSignOut = authViewModel::signOut,
+            onRetrySync = viewModel::retryCloudSync,
+            onRestoreAll = viewModel::restoreAllSyncedDownloads,
+            onRestoreTrack = viewModel::restoreSyncedDownload,
+        )
+    } else if (showQueue) {
         BackHandler { showQueue = false }
         QueueScreen(
             state = playerState,
@@ -327,6 +375,7 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
             MainTab.DOWNLOADS -> DownloadsScreen(
                 tracks = downloadedOnlineTracks,
                 playerState = playerState,
+                syncStatusMessage = syncStatusMessage,
                 onTrackClick = viewModel::playDownloadedTrack,
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onOpenOnline = { selectTab(MainTab.SEARCH) },
@@ -356,6 +405,11 @@ fun DanielsMusicApp(viewModel: MusicViewModel) {
                 onlineHasMore = onlineHasMore,
                 isLoadingMoreOnline = isLoadingMoreOnline,
                 downloadsCount = downloadedOnlineTracks.size,
+                syncStatusMessage = syncStatusMessage,
+                onOpenAccount = {
+                    authViewModel.openAccount()
+                    showAccount = true
+                },
                 onOpenOnline = { selectTab(MainTab.SEARCH) },
                 onOpenMusicBrainz = { openMusicBrainz("") },
                 onOpenDownloads = { selectTab(MainTab.DOWNLOADS) },

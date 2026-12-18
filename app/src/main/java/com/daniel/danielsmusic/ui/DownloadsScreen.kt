@@ -52,6 +52,7 @@ import com.daniel.danielsmusic.player.PlayerUiState
 fun DownloadsScreen(
     tracks: List<OnlineTrack>,
     playerState: PlayerUiState,
+    syncStatusMessage: String?,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenOnline: () -> Unit,
@@ -89,6 +90,15 @@ fun DownloadsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
+                        if (!syncStatusMessage.isNullOrBlank()) {
+                            Text(
+                                text = syncStatusMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
                 }

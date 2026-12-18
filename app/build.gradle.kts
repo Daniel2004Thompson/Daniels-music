@@ -6,6 +6,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+fun envBuildConfigString(name: String): String =
+    (System.getenv(name) ?: "")
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+
 android {
     namespace = "com.daniel.danielsmusic"
     compileSdk = 35
@@ -14,8 +21,24 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 24
-        versionName = "7.1.0"
+        versionCode = 25
+        versionName = "7.2.0"
+
+        buildConfigField(
+            "String",
+            "NEON_AUTH_URL",
+            "\"${envBuildConfigString("NEON_AUTH_URL")}\"",
+        )
+        buildConfigField(
+            "String",
+            "NEON_DATA_API_URL",
+            "\"${envBuildConfigString("NEON_DATA_API_URL")}\"",
+        )
+        buildConfigField(
+            "String",
+            "JAMENDO_CLIENT_ID",
+            "\"${envBuildConfigString("JAMENDO_CLIENT_ID")}\"",
+        )
     }
 
     buildTypes {

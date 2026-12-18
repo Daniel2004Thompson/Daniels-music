@@ -6,11 +6,17 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.daniel.danielsmusic.BuildConfig
 import com.daniel.danielsmusic.data.DeezerRepository
 import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
+import com.daniel.danielsmusic.data.JAMENDO_SOURCE_LABEL
+import com.daniel.danielsmusic.data.JAMENDO_TRACK_ID_PREFIX
+import com.daniel.danielsmusic.data.JamendoRepository
 import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
+import com.daniel.danielsmusic.data.MDUNDO_SOURCE_LABEL
+import com.daniel.danielsmusic.data.MDUNDO_TRACK_ID_PREFIX
 import com.daniel.danielsmusic.data.MUSICBRAINZ_SOURCE_LABEL
 import com.daniel.danielsmusic.data.MUSICBRAINZ_TRACK_ID_PREFIX
 import com.daniel.danielsmusic.data.MusicBrainzTrack
@@ -24,6 +30,8 @@ import com.daniel.danielsmusic.data.Song
 import com.daniel.danielsmusic.data.SongMetadataStore
 import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
+import com.daniel.danielsmusic.data.auth.AuthUser
+import com.daniel.danielsmusic.data.auth.NeonAuthRepository
 import com.daniel.danielsmusic.data.canDownload
 import com.daniel.danielsmusic.data.downloadTrackToMusicFolder
 import com.daniel.danielsmusic.data.findMdundoFullAudioMatch
@@ -35,6 +43,14 @@ import com.daniel.danielsmusic.data.needsLegacyWritePermission
 import com.daniel.danielsmusic.data.onlineSongId
 import com.daniel.danielsmusic.data.searchMdundoTracks
 import com.daniel.danielsmusic.data.searchMusicBrainzTracks
+import com.daniel.danielsmusic.data.sync.CloudSyncBridge
+import com.daniel.danielsmusic.data.sync.CloudSyncManager
+import com.daniel.danielsmusic.data.sync.CloudSyncState
+import com.daniel.danielsmusic.data.sync.LibraryRestoreUiState
+import com.daniel.danielsmusic.data.sync.LocalSyncPlaylist
+import com.daniel.danielsmusic.data.sync.LocalSyncSnapshot
+import com.daniel.danielsmusic.data.sync.RemoteSyncSnapshot
+import com.daniel.danielsmusic.data.sync.SyncTrackRow
 import com.daniel.danielsmusic.player.PlayerConnection
 import com.daniel.danielsmusic.player.PlayerUiState
 import kotlinx.coroutines.CancellationException
@@ -58,17 +74,29 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.util.Locale
 
-class MusicViewModel(application: Application) : AndroidViewModel(application) {
+class MusicViewModel(application: Application) :
+    AndroidViewModel(application),
+    CloudSyncBridge {
 
     private val repository = MusicRepository(application.applicationContext)
     private val preferences = LibraryPreferences(application.applicationContext)
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
     private val deezerRepository = DeezerRepository()
+    private val jamendoRepository = JamendoRepository(BuildConfig.JAMENDO_CLIENT_ID)
     private val musicBrainzClient = OkHttpClient()
     private val mdundoClient = OkHttpClient()
+    private val authRepository = NeonAuthRepository.getInstance(application.applicationContext)
+    private val cloudSyncManager = CloudSyncManager(
+        context = application.applicationContext,
+        scope = viewModelScope,
+        authRepository = authRepository,
+        bridge = this,
+    )
+    val cloudSyncState: StateFlow<CloudSyncState> = cloudSyncManager.state
     private val playerConnection = PlayerConnection(
         context = application.applicationContext,
         initialSpeed = preferences.loadPlaybackSpeed(),
@@ -177,6 +205,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _permissionRequests = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val permissionRequests: SharedFlow<String> = _permissionRequests.asSharedFlow()
 
+    private val _restoreUiState = MutableStateFlow(LibraryRestoreUiState())
+    val restoreUiState: StateFlow<LibraryRestoreUiState> = _restoreUiState.asStateFlow()
+
     val songs: StateFlow<List<Song>> = combine(
         allSongs,
         _query,
@@ -232,6 +263,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var mdundoSearchJob: Job? = null
     private var deezerPlayJob: Job? = null
     private var pendingDownloadTrack: OnlineTrack? = null
+    private var pendingRestoreTracks: List<SyncTrackRow>? = null
+    private var restoreJob: Job? = null
+    private var lastAuthUserId: String? = null
+    private var lastAuthSessionGeneration = 0
     private var nextOnlinePageUrl: String? = null
     private var onlineRequestVersion = 0
     private var musicBrainzRequestVersion = 0
@@ -293,6 +328,176 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 delay(500L)
             }
         }
+    }
+
+    /**
+     * Bridges auth state changes into cloud sync. A fresh explicit sign-in pushes local
+     * data as a union first; an app-start session restore only flushes queued mutations
+     * and pulls remote data.
+     */
+    fun onAuthStateChanged(user: AuthUser?, sessionGeneration: Int) {
+        val freshSignIn = user != null &&
+            sessionGeneration > 0 &&
+            (
+                lastAuthUserId != null && lastAuthUserId != user.id ||
+                    sessionGeneration != lastAuthSessionGeneration
+                )
+        cloudSyncManager.bindUser(user, freshSignIn)
+        lastAuthUserId = user?.id
+        lastAuthSessionGeneration = sessionGeneration
+    }
+
+    override fun buildLocalSyncSnapshot(): LocalSyncSnapshot {
+        val favorites = _favoriteIds.value.mapNotNull { songId ->
+            findOnlineTrackBySongId(songId)?.let { track ->
+                SyncTrackRow(
+                    trackId = track.id,
+                    title = track.name,
+                    artist = track.artistName,
+                )
+            }
+        }.distinctBy { row -> row.trackId }
+
+        val downloads = (
+            _downloadedOnlineTracks.value +
+                _downloadedOnlineIds.value.mapNotNull { trackId ->
+                    _savedOnlineTracks.value.firstOrNull { track -> track.id == trackId }
+                }
+            ).distinctBy { track -> track.id }
+            .map { track ->
+                SyncTrackRow(
+                    trackId = track.id,
+                    title = track.name,
+                    artist = track.artistName,
+                )
+            }
+
+        val playlists = _playlists.value.map { playlist ->
+            LocalSyncPlaylist(
+                id = playlist.id,
+                name = playlist.name,
+                tracks = playlist.songIds.mapNotNull { songId ->
+                    findOnlineTrackBySongId(songId)?.let { track ->
+                        SyncTrackRow(
+                            trackId = track.id,
+                            title = track.name,
+                            artist = track.artistName,
+                        )
+                    }
+                }.distinctBy { row -> row.trackId },
+            )
+        }
+
+        return LocalSyncSnapshot(
+            favorites = favorites,
+            downloads = downloads,
+            playlists = playlists,
+        )
+    }
+
+    override fun applyRemoteSyncSnapshot(snapshot: RemoteSyncSnapshot) {
+        // Ensure every remote favorite and playlist track has metadata so favorites and
+        // playlists can render offline. Remote download rows stay in the restore list
+        // until their audio file is actually downloaded on this device.
+        val referencedTracks = LinkedHashMap<String, SyncTrackRow>()
+        snapshot.favorites.forEach { row -> referencedTracks[row.trackId] = row }
+        snapshot.playlistTracks.forEach { row ->
+            referencedTracks.putIfAbsent(row.trackId, row)
+        }
+        referencedTracks.values.forEach { row -> ensureRemoteTrack(row) }
+
+        val favoriteIds = _favoriteIds.value.toMutableSet()
+        var favoritesChanged = false
+        snapshot.favorites.forEach { row ->
+            if (favoriteIds.add(onlineSongId(row.trackId))) {
+                favoritesChanged = true
+            }
+        }
+        if (favoritesChanged) {
+            _favoriteIds.value = favoriteIds
+            preferences.saveFavoriteIds(favoriteIds)
+        }
+
+        val tracksByPlaylist = snapshot.playlistTracks.groupBy { row -> row.playlistId }
+        val updatedPlaylists = _playlists.value.toMutableList()
+        var playlistsChanged = false
+        snapshot.playlists.forEach { remotePlaylist ->
+            val existingIndex = updatedPlaylists.indexOfFirst { playlist ->
+                playlist.id == remotePlaylist.id
+            }
+            val remoteSongIds = tracksByPlaylist[remotePlaylist.id]
+                .orEmpty()
+                .map { row -> onlineSongId(row.trackId) }
+                .distinct()
+            if (existingIndex >= 0) {
+                val existing = updatedPlaylists[existingIndex]
+                val missingSongIds = remoteSongIds.filterNot { songId -> songId in existing.songIds }
+                val shouldAdoptName = existing.name != remotePlaylist.name &&
+                    !cloudSyncManager.hasPendingPlaylistChange(existing.id)
+                if (missingSongIds.isNotEmpty() || shouldAdoptName) {
+                    updatedPlaylists[existingIndex] = existing.copy(
+                        name = if (shouldAdoptName) remotePlaylist.name else existing.name,
+                        songIds = existing.songIds + missingSongIds,
+                    )
+                    playlistsChanged = true
+                }
+            } else {
+                updatedPlaylists.add(
+                    Playlist(
+                        id = remotePlaylist.id,
+                        name = remotePlaylist.name,
+                        songIds = remoteSongIds,
+                    ),
+                )
+                playlistsChanged = true
+            }
+        }
+        if (playlistsChanged) {
+            updatePlaylists(updatedPlaylists)
+        }
+    }
+
+    private fun ensureRemoteTrack(row: SyncTrackRow): OnlineTrack {
+        val songId = onlineSongId(row.trackId)
+        val existing = findOnlineTrackBySongId(songId)
+        if (existing != null) {
+            if (_savedOnlineTracks.value.none { track -> track.id == existing.id }) {
+                persistOnlineTrack(existing)
+            }
+            return existing
+        }
+        val placeholder = OnlineTrack(
+            id = row.trackId,
+            name = row.title,
+            artistName = row.artist,
+            albumName = "Single",
+            durationMs = 0L,
+            audioUrl = "",
+            downloadUrl = null,
+            licenseCcurl = null,
+            imageUrl = null,
+            localUri = null,
+            sourceLabel = sourceLabelForTrackId(row.trackId),
+        )
+        persistOnlineTrack(placeholder)
+        recentOnlineTracksBySongId[songId] = placeholder
+        return placeholder
+    }
+
+    fun retryCloudSync() {
+        cloudSyncManager.retryNow()
+    }
+
+    private fun isJamendoTrackId(trackId: String): Boolean =
+        trackId.startsWith(JAMENDO_TRACK_ID_PREFIX) ||
+            (trackId.isNotEmpty() && trackId.all { char -> char.isDigit() })
+
+    private fun sourceLabelForTrackId(trackId: String): String? = when {
+        trackId.startsWith("deezer:track:") -> DeezerRepository.SOURCE_LABEL
+        trackId.startsWith(MDUNDO_TRACK_ID_PREFIX) -> MDUNDO_SOURCE_LABEL
+        trackId.startsWith(MUSICBRAINZ_TRACK_ID_PREFIX) -> MUSICBRAINZ_SOURCE_LABEL
+        isJamendoTrackId(trackId) -> JAMENDO_SOURCE_LABEL
+        else -> null
     }
 
     /**
@@ -654,9 +859,34 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             playMusicBrainzTrack(track)
             return
         }
+        val rawTrackId = DeezerRepository.trackIdOf(track)
         if (track.audioUrl.isBlank()) {
-            _messages.tryEmit("Preview unavailable for this track")
-            return
+            when {
+                rawTrackId != null -> {
+                    retriedDeezerSongId = null
+                    deezerPlayJob?.cancel()
+                    deezerPlayJob = viewModelScope.launch {
+                        playResolvedDeezerTrack(
+                            track = track,
+                            tracks = listOf(track),
+                            rawTrackId = rawTrackId,
+                        )
+                    }
+                    return
+                }
+                track.isMdundoTrack -> {
+                    resolveAndPlayMdundoPlaceholder(track)
+                    return
+                }
+                isJamendoTrackId(track.id) -> {
+                    resolveAndPlayJamendoPlaceholder(track)
+                    return
+                }
+                else -> {
+                    _messages.tryEmit("Preview unavailable for this track")
+                    return
+                }
+            }
         }
         val currentTracks = if (track.isMdundoTrack) {
             _mdundoState.value.tracks
@@ -668,7 +898,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             listOf(track)
         }
-        val rawTrackId = DeezerRepository.trackIdOf(track)
         if (rawTrackId == null) {
             val queue = tracks.map { onlineTrack -> onlineTrack.toSong() }
             val selectedId = onlineSongId(track.id)
@@ -684,6 +913,80 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 tracks = tracks,
                 rawTrackId = rawTrackId,
             )
+        }
+    }
+
+    private fun resolveAndPlayMdundoPlaceholder(track: OnlineTrack) {
+        deezerPlayJob?.cancel()
+        deezerPlayJob = viewModelScope.launch {
+            val query = "${track.artistName} ${track.name}".trim()
+            val candidates = try {
+                searchMdundoTracks(
+                    client = mdundoClient,
+                    query = query,
+                    limit = 40,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("DanielsMusicOnline", "Failed to resolve Mdundo track", e)
+                emptyList()
+            }
+            if (!isActive) return@launch
+            val rawId = track.id.removePrefix(MDUNDO_TRACK_ID_PREFIX)
+            val match = candidates.firstOrNull { candidate ->
+                candidate.id == track.id ||
+                    candidate.id.removePrefix(MDUNDO_TRACK_ID_PREFIX) == rawId
+            } ?: candidates.firstOrNull { candidate ->
+                candidate.name.equals(track.name, ignoreCase = true) &&
+                    candidate.artistName.equals(track.artistName, ignoreCase = true)
+            }
+            val playable = match
+                ?.takeIf { candidate -> candidate.audioUrl.isNotBlank() }
+                ?.let { found ->
+                    found.copy(
+                        id = track.id,
+                        name = track.name.ifBlank { found.name },
+                        artistName = track.artistName.ifBlank { found.artistName },
+                        sourceLabel = MDUNDO_SOURCE_LABEL,
+                    )
+                }
+            if (playable == null) {
+                _messages.tryEmit("Preview unavailable for this track")
+                return@launch
+            }
+            recentOnlineTracksBySongId[onlineSongId(playable.id)] = playable
+            persistOnlineTrack(playable)
+            val song = playable.toSong()
+            lastPlayedSongs = listOf(song)
+            playerConnection.play(listOf(song), song)
+        }
+    }
+
+    private fun resolveAndPlayJamendoPlaceholder(track: OnlineTrack) {
+        deezerPlayJob?.cancel()
+        deezerPlayJob = viewModelScope.launch {
+            val fetched = jamendoRepository.getTrackById(track.id).getOrNull()
+            if (!isActive) return@launch
+            val playable = fetched
+                ?.takeIf { candidate -> candidate.audioUrl.isNotBlank() }
+                ?.let { resolved ->
+                    resolved.copy(
+                        id = track.id,
+                        name = track.name.ifBlank { resolved.name },
+                        artistName = track.artistName.ifBlank { resolved.artistName },
+                        sourceLabel = JAMENDO_SOURCE_LABEL,
+                    )
+                }
+            if (playable == null) {
+                _messages.tryEmit("Preview unavailable for this track")
+                return@launch
+            }
+            recentOnlineTracksBySongId[onlineSongId(playable.id)] = playable
+            persistOnlineTrack(playable)
+            val song = playable.toSong()
+            lastPlayedSongs = listOf(song)
+            playerConnection.play(listOf(song), song)
         }
     }
 
@@ -779,6 +1082,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         if (needsLegacyWritePermission(app)) {
             pendingDownloadTrack = track
+            pendingRestoreTracks = null
             _permissionRequests.tryEmit(legacyWritePermission())
             return
         }
@@ -786,14 +1090,28 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onStoragePermissionResult(granted: Boolean) {
-        val track = pendingDownloadTrack ?: return
-        pendingDownloadTrack = null
-        if (!granted) {
-            _messages.tryEmit("Storage permission is needed to download")
-            return
+        var handled = false
+        pendingRestoreTracks?.let { restoreRows ->
+            pendingRestoreTracks = null
+            handled = true
+            if (!granted) {
+                _messages.tryEmit("Storage permission is needed to restore downloads")
+            } else {
+                startRestore(restoreRows)
+            }
         }
-        if (track.id in _downloadedOnlineIds.value) return
-        beginOnlineDownload(track)
+        pendingDownloadTrack?.let { track ->
+            pendingDownloadTrack = null
+            handled = true
+            if (!granted) {
+                _messages.tryEmit("Storage permission is needed to download")
+            } else if (track.id !in _downloadedOnlineIds.value) {
+                beginOnlineDownload(track)
+            }
+        }
+        if (!handled && !granted) {
+            _messages.tryEmit("Storage permission is needed to download")
+        }
     }
 
     private fun beginOnlineDownload(track: OnlineTrack) {
@@ -1195,12 +1513,24 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             ?: _savedOnlineTracks.value.firstOrNull { track ->
                 onlineSongId(track.id) == songId
             }
+            ?: _downloadedOnlineTracks.value.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
             ?: _onlineState.value.tracks.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _webSearchState.value.tracks.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _mdundoState.value.tracks.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _musicBrainzState.value.tracks.firstOrNull { track ->
                 onlineSongId(track.id) == songId
             }
 
     private fun persistOnlineTrack(track: OnlineTrack) {
-        if (DeezerRepository.trackIdOf(track) == null) return
+        if (track.id.isBlank()) return
         recentOnlineTracksBySongId[onlineSongId(track.id)] = track
         val existing = _savedOnlineTracks.value.firstOrNull { saved -> saved.id == track.id }
         if (existing == track) return
@@ -1350,6 +1680,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 existing.id == track.id
                             }
                         }
+                        cloudSyncManager.queueDownloadAdded(downloadedTrack)
                         _messages.tryEmit(
                             if (isFullLength) {
                                 "Downloaded to Music"
@@ -1383,13 +1714,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavorite(songId: Long) {
         val adding = songId !in _favoriteIds.value
+        val onlineTrack = findOnlineTrackBySongId(songId)
         _favoriteIds.update { current ->
             val updated = if (songId in current) current - songId else current + songId
             preferences.saveFavoriteIds(updated)
             updated
         }
-        if (adding) {
-            findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack)
+        if (onlineTrack != null) {
+            if (adding) {
+                persistOnlineTrack(onlineTrack)
+                cloudSyncManager.queueFavoriteAdded(onlineTrack)
+            } else {
+                cloudSyncManager.queueFavoriteRemoved(onlineTrack.id)
+            }
         }
     }
 
@@ -1408,6 +1745,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val queue = if (visibleSongs.any { it.id == song.id }) visibleSongs else listOf(song)
         val onlineTrack = findOnlineTrackBySongId(song.id)
         val rawTrackId = onlineTrack?.let { track -> DeezerRepository.trackIdOf(track) }
+        if (onlineTrack != null && rawTrackId == null && onlineTrack.audioUrl.isBlank()) {
+            playOnlineTrack(onlineTrack)
+            return
+        }
         if (onlineTrack != null && rawTrackId != null) {
             retriedDeezerSongId = null
             deezerPlayJob?.cancel()
@@ -1460,21 +1801,28 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         )
         initialSongId?.let { songId -> findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack) }
         updatePlaylists(_playlists.value + playlist)
+        cloudSyncManager.queuePlaylistDirty(playlist.id)
         return playlist.id
     }
 
     fun renamePlaylist(playlistId: Long, name: String) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
+        if (_playlists.value.none { playlist -> playlist.id == playlistId }) return
         updatePlaylists(
             _playlists.value.map { playlist ->
                 if (playlist.id == playlistId) playlist.copy(name = trimmedName) else playlist
             },
         )
+        cloudSyncManager.queuePlaylistDirty(playlistId)
     }
 
     fun deletePlaylist(playlistId: Long) {
+        val existed = _playlists.value.any { playlist -> playlist.id == playlistId }
         updatePlaylists(_playlists.value.filterNot { it.id == playlistId })
+        if (existed) {
+            cloudSyncManager.queuePlaylistDeleted(playlistId)
+        }
     }
 
     fun addSongToPlaylist(playlistId: Long, songId: Long) {
@@ -1491,25 +1839,36 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (added) {
             findOnlineTrackBySongId(songId)?.let(::persistOnlineTrack)
+            cloudSyncManager.queuePlaylistDirty(playlistId)
         }
     }
 
     fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
+        var removed = false
         updatePlaylists(
             _playlists.value.map { playlist ->
-                if (playlist.id == playlistId) {
+                if (playlist.id == playlistId && songId in playlist.songIds) {
+                    removed = true
                     playlist.copy(songIds = playlist.songIds - songId)
                 } else {
                     playlist
                 }
             },
         )
+        if (removed) {
+            cloudSyncManager.queuePlaylistDirty(playlistId)
+        }
     }
 
     fun playPlaylist(playlistId: Long, startSongId: Long? = null) {
         val songs = playlistSongs(playlistId)
         if (songs.isEmpty()) return
         val startSong = songs.firstOrNull { it.id == startSongId } ?: songs.first()
+        val startOnline = findOnlineTrackBySongId(startSong.id)
+        if (startOnline != null && startOnline.audioUrl.isBlank()) {
+            playOnlineTrack(startOnline)
+            return
+        }
         startPlayback(songs, startSong)
     }
 
@@ -1528,6 +1887,295 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun updatePlaylists(playlists: List<Playlist>) {
         _playlists.value = playlists
         preferences.savePlaylists(playlists)
+    }
+
+    fun restoreAllSyncedDownloads() {
+        if (restoreJob?.isActive == true) {
+            _messages.tryEmit("Restore is already in progress")
+            return
+        }
+        val missing = cloudSyncManager.state.value.remoteDownloads.filter { row ->
+            row.trackId !in _downloadedOnlineIds.value
+        }
+        if (missing.isEmpty()) {
+            _messages.tryEmit("All synced downloads are already on this device")
+            return
+        }
+        requestRestore(missing)
+    }
+
+    fun restoreSyncedDownload(row: SyncTrackRow) {
+        if (row.trackId in _downloadedOnlineIds.value) {
+            _messages.tryEmit("This download is already on this device")
+            return
+        }
+        if (restoreJob?.isActive == true) {
+            _messages.tryEmit("Restore is already in progress")
+            return
+        }
+        requestRestore(listOf(row))
+    }
+
+    private fun requestRestore(rows: List<SyncTrackRow>) {
+        val app = getApplication<Application>()
+        if (needsLegacyWritePermission(app)) {
+            pendingRestoreTracks = rows
+            pendingDownloadTrack = null
+            _permissionRequests.tryEmit(legacyWritePermission())
+            return
+        }
+        startRestore(rows)
+    }
+
+    private fun startRestore(rows: List<SyncTrackRow>) {
+        restoreJob?.cancel()
+        restoreJob = viewModelScope.launch {
+            _restoreUiState.value = LibraryRestoreUiState(isRestoring = true)
+            var restoredCount = 0
+            var failedCount = 0
+            try {
+                for (row in rows) {
+                    if (!isActive) break
+                    if (row.trackId in _downloadedOnlineIds.value) continue
+                    _restoreUiState.update { state ->
+                        state.copy(
+                            progress = state.progress + (row.trackId to 0f),
+                            errors = state.errors - row.trackId,
+                        )
+                    }
+                    try {
+                        val resolved = resolveTrackForRestore(row)
+                        val downloadUrl = resolveRestoreDownloadUrl(resolved, row)
+                        if (downloadUrl.isNullOrBlank() ||
+                            !downloadUrl.startsWith("https://", ignoreCase = true)
+                        ) {
+                            throw IOException("This track isn't available to download right now")
+                        }
+                        val fileTrack = resolved.copy(
+                            id = row.trackId,
+                            name = resolved.name.ifBlank { row.title },
+                            artistName = resolved.artistName.ifBlank { row.artist },
+                        )
+                        val uri = withContext(Dispatchers.IO) {
+                            downloadTrackToMusicFolder(
+                                context = getApplication<Application>(),
+                                track = fileTrack,
+                                downloadUrl = downloadUrl,
+                                onProgress = { progress ->
+                                    val clamped = progress.coerceIn(0f, 1f)
+                                    _restoreUiState.update { state ->
+                                        state.copy(
+                                            progress = state.progress + (row.trackId to clamped),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        val downloadedTrack = fileTrack.copy(
+                            localUri = uri.toString(),
+                            sourceLabel = sourceLabelForTrackId(row.trackId)
+                                ?: fileTrack.sourceLabel,
+                        )
+                        runCatching { metadataStore.markOnlineTrackDownloaded(row.trackId) }
+                        runCatching {
+                            metadataStore.saveDownloadedOnlineTrack(downloadedTrack)
+                        }
+                        recentOnlineTracksBySongId[onlineSongId(row.trackId)] = downloadedTrack
+                        _downloadedOnlineIds.update { ids -> ids + row.trackId }
+                        _downloadedOnlineTracks.update { tracks ->
+                            listOf(downloadedTrack) + tracks.filterNot { existing ->
+                                existing.id == row.trackId
+                            }
+                        }
+                        _restoreUiState.update { state ->
+                            state.copy(
+                                progress = state.progress + (row.trackId to 1f),
+                                errors = state.errors - row.trackId,
+                            )
+                        }
+                        restoredCount += 1
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(
+                            "DanielsMusicSync",
+                            "Failed to restore download ${row.trackId}",
+                            e,
+                        )
+                        failedCount += 1
+                        _restoreUiState.update { state ->
+                            state.copy(
+                                progress = state.progress - row.trackId,
+                                errors = state.errors + (
+                                    row.trackId to restoreFailureMessage(e)
+                                    ),
+                            )
+                        }
+                    }
+                }
+                if (restoredCount > 0) {
+                    _messages.tryEmit(
+                        if (restoredCount == 1) {
+                            "Restored 1 download"
+                        } else {
+                            "Restored $restoredCount downloads"
+                        },
+                    )
+                    loadSongs()
+                }
+                if (failedCount > 0 && restoredCount == 0) {
+                    _messages.tryEmit("Couldn't restore synced downloads")
+                }
+            } finally {
+                _restoreUiState.update { state ->
+                    state.copy(isRestoring = false, progress = emptyMap())
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveTrackForRestore(row: SyncTrackRow): OnlineTrack {
+        val saved = findOnlineTrackBySongId(onlineSongId(row.trackId))
+            ?: _savedOnlineTracks.value.firstOrNull { track -> track.id == row.trackId }
+        if (row.trackId.startsWith("deezer:track:")) {
+            val result = deezerRepository.getTrack(
+                trackId = row.trackId,
+                forceRefresh = true,
+                largeArtwork = true,
+            )
+            val fresh = result.getOrNull()
+            if (fresh != null && fresh.audioUrl.isNotBlank()) {
+                val fullLengthMatch = try {
+                    findMdundoFullAudioMatch(
+                        client = mdundoClient,
+                        artist = fresh.artistName,
+                        title = fresh.name,
+                        durationMs = fresh.durationMs,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(
+                        "DanielsMusicSync",
+                        "Failed to find full audio while restoring Deezer track",
+                        e,
+                    )
+                    null
+                }
+                val fullLengthUrl = fullLengthMatch?.downloadUrl?.takeIf { it.isNotBlank() }
+                    ?: fullLengthMatch?.audioUrl?.takeIf { it.isNotBlank() }
+                return if (fullLengthUrl != null) {
+                    fresh.copy(downloadUrl = fullLengthUrl)
+                } else {
+                    fresh
+                }
+            }
+            if (saved != null && saved.audioUrl.isNotBlank()) return saved
+            throw result.exceptionOrNull()
+                ?: IOException("Preview unavailable for this track")
+        }
+        if (row.trackId.startsWith(MDUNDO_TRACK_ID_PREFIX)) {
+            val rawId = row.trackId.removePrefix(MDUNDO_TRACK_ID_PREFIX)
+            val query = "${row.artist} ${row.title}".trim()
+            val candidates = searchMdundoTracks(
+                client = mdundoClient,
+                query = query,
+                limit = 60,
+            )
+            val match = candidates.firstOrNull { track ->
+                track.id == row.trackId || track.id.removePrefix(MDUNDO_TRACK_ID_PREFIX) == rawId
+            } ?: candidates.firstOrNull { track ->
+                track.name.equals(row.title, ignoreCase = true) &&
+                    track.artistName.equals(row.artist, ignoreCase = true)
+            }
+            if (match != null && (match.audioUrl.isNotBlank() || !match.downloadUrl.isNullOrBlank())) {
+                return match
+            }
+            throw IOException("This track isn't available to download right now")
+        }
+        if (row.trackId.startsWith(MUSICBRAINZ_TRACK_ID_PREFIX)) {
+            val mdundoMatch = try {
+                findMdundoFullAudioMatch(
+                    client = mdundoClient,
+                    artist = row.artist,
+                    title = row.title,
+                    durationMs = saved?.durationMs ?: 0L,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(
+                    "DanielsMusicSync",
+                    "Failed to resolve Mdundo audio while restoring MusicBrainz track",
+                    e,
+                )
+                null
+            }
+            if (mdundoMatch != null &&
+                (mdundoMatch.audioUrl.isNotBlank() || !mdundoMatch.downloadUrl.isNullOrBlank())
+            ) {
+                return mdundoMatch
+            }
+            val deezerMatch = try {
+                val query = "${row.artist} ${row.title}".trim()
+                deezerRepository.searchTracks(query = query, limit = 1)
+                    .getOrNull()
+                    ?.items
+                    ?.firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(
+                    "DanielsMusicSync",
+                    "Failed to resolve Deezer preview while restoring MusicBrainz track",
+                    e,
+                )
+                null
+            }
+            if (deezerMatch != null && deezerMatch.audioUrl.isNotBlank()) {
+                return deezerMatch
+            }
+            if (saved != null && saved.audioUrl.isNotBlank()) return saved
+            throw IOException("Full audio unavailable for this track")
+        }
+        if (isJamendoTrackId(row.trackId)) {
+            val result = jamendoRepository.getTrackById(row.trackId)
+            val track = result.getOrNull()
+            if (track != null) return track
+            if (saved != null &&
+                (saved.audioUrl.isNotBlank() || !saved.downloadUrl.isNullOrBlank())
+            ) {
+                return saved
+            }
+            throw result.exceptionOrNull() ?: IOException("Jamendo track is unavailable")
+        }
+        if (saved != null &&
+            (saved.audioUrl.isNotBlank() || !saved.downloadUrl.isNullOrBlank())
+        ) {
+            return saved
+        }
+        val jamendoMatch = jamendoRepository.getTrackById(row.trackId).getOrNull()
+        if (jamendoMatch != null) return jamendoMatch
+        throw IOException("This track isn't available to restore")
+    }
+
+    private fun resolveRestoreDownloadUrl(
+        track: OnlineTrack,
+        row: SyncTrackRow,
+    ): String? {
+        val isJamendo = isJamendoTrackId(row.trackId) ||
+            track.sourceLabel == JAMENDO_SOURCE_LABEL
+        if (isJamendo) {
+            return track.downloadUrl?.takeIf { it.isNotBlank() }
+        }
+        return track.downloadUrl?.takeIf { it.isNotBlank() }
+            ?: track.audioUrl.takeIf { it.isNotBlank() }
+    }
+
+    private fun restoreFailureMessage(error: Throwable?): String {
+        if (error is NoInternetException) return "No internet connection"
+        val detail = error?.message?.trim().orEmpty()
+        return if (detail.isNotEmpty()) detail.take(90) else "Unavailable"
     }
 
     fun playNext(song: Song) {
@@ -1600,6 +2248,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        restoreJob?.cancel()
         playerConnection.release()
         super.onCleared()
     }

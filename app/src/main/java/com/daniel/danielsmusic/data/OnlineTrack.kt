@@ -46,6 +46,12 @@ const val MDUNDO_TRACK_ID_PREFIX = "mdundo:track:"
 val OnlineTrack.isMdundoTrack: Boolean
     get() = sourceLabel == MDUNDO_SOURCE_LABEL
 
+const val JAMENDO_SOURCE_LABEL = "Jamendo"
+const val JAMENDO_TRACK_ID_PREFIX = "jamendo:track:"
+
+val OnlineTrack.isJamendoTrack: Boolean
+    get() = sourceLabel == JAMENDO_SOURCE_LABEL
+
 val OnlineTrack.canDownload: Boolean
     get() = !downloadUrl.isNullOrBlank() ||
         isMusicBrainzTrack ||
