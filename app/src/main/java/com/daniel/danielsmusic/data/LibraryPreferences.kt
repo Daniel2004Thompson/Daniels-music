@@ -15,7 +15,6 @@ enum class SortMode(val label: String) {
 enum class LibraryFilter(val label: String) {
     ALL("All songs"),
     FAVORITES("Favorites"),
-    ONLINE("Daniels Music Search"),
 }
 
 enum class ThemeMode(val label: String) {
@@ -57,9 +56,7 @@ class LibraryPreferences(context: Context) {
     fun loadLibraryFilter(): LibraryFilter =
         prefs.getString(KEY_FILTER, null)
             ?.let { value ->
-                LibraryFilter.entries.firstOrNull { filter ->
-                    filter.name == value && filter != LibraryFilter.ONLINE
-                }
+                LibraryFilter.entries.firstOrNull { filter -> filter.name == value }
             }
             ?: LibraryFilter.ALL
 

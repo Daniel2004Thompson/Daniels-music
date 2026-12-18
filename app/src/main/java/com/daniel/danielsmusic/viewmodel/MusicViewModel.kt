@@ -313,9 +313,6 @@ class MusicViewModel(application: Application) :
         }
         if (_hasPermission.value) {
             loadSongs()
-            if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
-            }
         }
         viewModelScope.launch {
             while (isActive) {
@@ -507,9 +504,6 @@ class MusicViewModel(application: Application) :
 
         if (granted) {
             loadSongs()
-            if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
-            }
         } else {
             clearLibrary()
         }
@@ -520,9 +514,6 @@ class MusicViewModel(application: Application) :
         _hasPermission.value = granted
         if (granted) {
             loadSongs()
-            if (_libraryFilter.value == LibraryFilter.ONLINE) {
-                ensureOnlineLoaded()
-            }
         } else {
             clearLibrary()
         }
@@ -674,9 +665,6 @@ class MusicViewModel(application: Application) :
     fun setLibraryFilter(filter: LibraryFilter) {
         _libraryFilter.value = filter
         preferences.saveLibraryFilter(filter)
-        if (filter == LibraryFilter.ONLINE) {
-            ensureOnlineLoaded()
-        }
     }
 
     fun setOnlineQuery(value: String) {

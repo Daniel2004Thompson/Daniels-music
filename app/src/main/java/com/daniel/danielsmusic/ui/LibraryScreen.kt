@@ -80,7 +80,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daniel.danielsmusic.data.LibraryFilter
-import com.daniel.danielsmusic.data.OnlineSource
 import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.Playlist
@@ -104,29 +103,17 @@ fun LibraryScreen(
     isLoading: Boolean,
     errorMessage: String?,
     playerState: PlayerUiState,
-    onlineState: OnlineUiState,
     webSearchState: OnlineUiState,
-    onlineSource: OnlineSource,
-    onlineQuery: String,
     downloadedOnlineIds: Set<String>,
     onlineDownloadProgress: Map<String, Float>,
-    onlineHasMore: Boolean,
-    isLoadingMoreOnline: Boolean,
     downloadsCount: Int,
     syncStatusMessage: String?,
     onOpenAccount: () -> Unit,
     onOpenOnline: () -> Unit,
-    onOpenMusicBrainz: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenYouTube: (String, Boolean) -> Unit,
-    onOpenMdundo: (String) -> Unit,
     onQueryChange: (String) -> Unit,
-    onOnlineQueryChange: (String) -> Unit,
     onOnlineTrackClick: (OnlineTrack) -> Unit,
     onDownloadOnlineTrack: (OnlineTrack) -> Unit,
-    onRetryOnline: () -> Unit,
     onRetryWebSearch: () -> Unit,
-    onLoadMoreOnline: () -> Unit,
     onSortModeChange: (SortMode) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -151,30 +138,23 @@ fun LibraryScreen(
     val context = LocalContext.current
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
     var renameSongTarget by remember { mutableStateOf<Song?>(null) }
-    val isOnline = libraryFilter == LibraryFilter.ONLINE
-    val activeQuery = if (isOnline) onlineQuery else query
-    val onActiveQueryChange: (String) -> Unit = if (isOnline) {
-        onOnlineQueryChange
-    } else {
-        onQueryChange
-    }
 
     AuroraBackground {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
                 LibraryHeader(
-                    songCount = when {
-                        isOnline -> onlineState.tracks.size
-                        query.isNotBlank() -> songs.size + webSearchState.tracks.size
-                        else -> songs.size
+                    songCount = if (query.isNotBlank()) {
+                        songs.size + webSearchState.tracks.size
+                    } else {
+                        songs.size
                     },
-                    query = activeQuery,
+                    query = query,
                     sortMode = sortMode,
                     libraryFilter = libraryFilter,
                     themeMode = themeMode,
                     dynamicColor = dynamicColor,
-                    onQueryChange = onActiveQueryChange,
+                    onQueryChange = onQueryChange,
                     onSortModeChange = onSortModeChange,
                     onFilterChange = onFilterChange,
                     onThemeModeChange = onThemeModeChange,
@@ -202,49 +182,28 @@ fun LibraryScreen(
                     .padding(innerPadding),
             ) {
                 when {
-                    isOnline -> OnlineContent(
-                        state = onlineState,
-                        source = onlineSource,
-                        query = onlineQuery,
-                        downloadedIds = downloadedOnlineIds,
-                        downloadProgress = onlineDownloadProgress,
+                    query.isNotBlank() -> LibrarySearchResults(
+                        localSongs = songs,
+                        webState = webSearchState,
+                        favoriteIds = favoriteIds,
                         currentSongId = playerState.currentSongId,
                         isPlaying = playerState.isPlaying,
                         isBuffering = playerState.isBuffering,
-                        hasMore = onlineHasMore,
-                        isLoadingMore = isLoadingMoreOnline,
-                        onTrackClick = onOnlineTrackClick,
+                        downloadedIds = downloadedOnlineIds,
+                        downloadProgress = onlineDownloadProgress,
+                        onSongClick = onSongClick,
+                        onToggleFavorite = onToggleFavorite,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = { song -> addToPlaylistSong = song },
+                        onRename = { song -> renameSongTarget = song },
+                        onShare = { song -> shareSong(context, song) },
+                        onOnlineTrackClick = onOnlineTrackClick,
                         onTogglePlayPause = onTogglePlayPause,
-                        onDownload = onDownloadOnlineTrack,
-                        onRetry = onRetryOnline,
-                        onClearSearch = { onOnlineQueryChange("") },
-                        onLoadMore = onLoadMoreOnline,
-                        onOpenYouTube = onOpenYouTube,
-                        onOpenMdundo = onOpenMdundo,
+                        onDownloadOnlineTrack = onDownloadOnlineTrack,
+                        onRetryWeb = onRetryWebSearch,
+                        onOpenOnline = onOpenOnline,
                     )
-                    query.isNotBlank() && libraryFilter != LibraryFilter.ONLINE ->
-                        LibrarySearchResults(
-                            localSongs = songs,
-                            webState = webSearchState,
-                            favoriteIds = favoriteIds,
-                            currentSongId = playerState.currentSongId,
-                            isPlaying = playerState.isPlaying,
-                            isBuffering = playerState.isBuffering,
-                            downloadedIds = downloadedOnlineIds,
-                            downloadProgress = onlineDownloadProgress,
-                            onSongClick = onSongClick,
-                            onToggleFavorite = onToggleFavorite,
-                            onPlayNext = onPlayNext,
-                            onAddToQueue = onAddToQueue,
-                            onAddToPlaylist = { song -> addToPlaylistSong = song },
-                            onRename = { song -> renameSongTarget = song },
-                            onShare = { song -> shareSong(context, song) },
-                            onOnlineTrackClick = onOnlineTrackClick,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onDownloadOnlineTrack = onDownloadOnlineTrack,
-                            onRetryWeb = onRetryWebSearch,
-                            onOpenOnline = onOpenOnline,
-                        )
                     isLoading && songs.isEmpty() -> LoadingState()
                     errorMessage != null && songs.isEmpty() -> ErrorState(
                         message = errorMessage,
@@ -349,10 +308,6 @@ private fun LibraryHeader(
                 )
                 Text(
                     text = when {
-                        libraryFilter == LibraryFilter.ONLINE && query.isNotBlank() ->
-                            "$songCount ${if (songCount == 1) "result" else "results"}"
-                        libraryFilter == LibraryFilter.ONLINE ->
-                            "$songCount online ${if (songCount == 1) "track" else "tracks"}"
                         query.isNotBlank() ->
                             "$songCount ${if (songCount == 1) "result" else "results"}"
                         libraryFilter == LibraryFilter.FAVORITES ->
@@ -462,7 +417,7 @@ private fun LibraryHeader(
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
                 Text(
-                    text = "Search songs, artists, albums",
+                    text = "Search songs, artists, albums & online",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -521,58 +476,53 @@ private fun LibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LibraryFilter.entries
-                    .filter { filter -> filter != LibraryFilter.ONLINE }
-                    .forEach { filter ->
-                        PillChip(
-                            label = filter.label,
-                            selected = libraryFilter == filter,
-                            onClick = { onFilterChange(filter) },
-                            icon = when (filter) {
-                                LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
-                                LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
-                                LibraryFilter.ONLINE -> Icons.Rounded.Public
-                            },
-                        )
-                    }
+                LibraryFilter.entries.forEach { filter ->
+                    PillChip(
+                        label = filter.label,
+                        selected = libraryFilter == filter,
+                        onClick = { onFilterChange(filter) },
+                        icon = when (filter) {
+                            LibraryFilter.ALL -> Icons.Rounded.LibraryMusic
+                            LibraryFilter.FAVORITES -> Icons.Rounded.Favorite
+                        },
+                    )
+                }
                 Spacer(Modifier.width(2.dp))
             }
 
-            if (libraryFilter != LibraryFilter.ONLINE) {
-                Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(8.dp))
 
-                Box {
-                    PillChip(
-                        label = sortMode.label,
-                        selected = false,
-                        onClick = { sortMenuExpanded = true },
-                        icon = Icons.Rounded.Sort,
+            Box {
+                PillChip(
+                    label = sortMode.label,
+                    selected = false,
+                    onClick = { sortMenuExpanded = true },
+                    icon = Icons.Rounded.Sort,
+                )
+                DropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false },
+                ) {
+                    Text(
+                        text = "SORT BY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
-                    DropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                    ) {
-                        Text(
-                            text = "SORT BY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.primary,
-                            letterSpacing = 1.4.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    SortMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label) },
+                            onClick = {
+                                onSortModeChange(mode)
+                                sortMenuExpanded = false
+                            },
+                            trailingIcon = if (sortMode == mode) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null) }
+                            } else {
+                                null
+                            },
                         )
-                        SortMode.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(mode.label) },
-                                onClick = {
-                                    onSortModeChange(mode)
-                                    sortMenuExpanded = false
-                                },
-                                trailingIcon = if (sortMode == mode) {
-                                    { Icon(Icons.Rounded.Check, contentDescription = null) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
                     }
                 }
             }
