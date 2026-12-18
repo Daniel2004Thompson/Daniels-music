@@ -535,6 +535,12 @@ private fun LibraryHeader(
                     onClick = onOpenOnline,
                     icon = Icons.Rounded.Public,
                 )
+                PillChip(
+                    label = "Mdundo",
+                    selected = false,
+                    onClick = onOpenMdundo,
+                    icon = Icons.Rounded.LibraryMusic,
+                )
                 Spacer(Modifier.width(2.dp))
             }
 

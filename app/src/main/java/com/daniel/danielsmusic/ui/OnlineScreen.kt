@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -93,6 +94,7 @@ fun OnlineScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
+    onOpenMdundo: (String) -> Unit,
     onSelectTab: (MainTab) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -361,6 +363,14 @@ fun OnlineScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        GlassIconButton(
+                            icon = Icons.Rounded.LibraryMusic,
+                            contentDescription = "Open Mdundo search",
+                            onClick = { onOpenMdundo(query) },
+                        )
+
+                        Spacer(Modifier.width(8.dp))
 
                         val audioLinks = pageAudioLinksState.value
                         if (audioLinks.isNotEmpty()) {

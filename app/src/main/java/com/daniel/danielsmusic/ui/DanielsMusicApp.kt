@@ -385,6 +385,7 @@ fun DanielsMusicApp(
                 onPrevious = viewModel::skipPrevious,
                 onNext = viewModel::skipNext,
                 onOpenNowPlaying = { showNowPlaying = true },
+                onOpenMdundo = openMdundo,
                 onSelectTab = selectTab,
             )
             MainTab.DOWNLOADS -> DownloadsScreen(
