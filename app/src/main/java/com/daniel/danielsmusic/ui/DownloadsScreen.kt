@@ -309,8 +309,8 @@ private fun EmptyDownloadsState(onOpenOnline: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Open Internet Search, tap an audio download link or pick one found " +
-                "on the page, and it will be saved here for offline listening.",
+            text = "Open Internet Search, tap the download button on a song result, " +
+                "or save an audio link from the Web tab. Downloads appear here for offline listening.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

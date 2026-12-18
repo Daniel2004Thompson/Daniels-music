@@ -59,6 +59,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.Locale
@@ -164,6 +166,15 @@ class MusicViewModel(application: Application) :
     private val _onlineQuery = MutableStateFlow("")
     val onlineQuery: StateFlow<String> = _onlineQuery.asStateFlow()
 
+    private val _onlineState = MutableStateFlow(OnlineUiState())
+    val onlineState: StateFlow<OnlineUiState> = _onlineState.asStateFlow()
+
+    private val _onlineHasMore = MutableStateFlow(false)
+    val onlineHasMore: StateFlow<Boolean> = _onlineHasMore.asStateFlow()
+
+    private val _isLoadingMoreOnline = MutableStateFlow(false)
+    val isLoadingMoreOnline: StateFlow<Boolean> = _isLoadingMoreOnline.asStateFlow()
+
     private val _musicBrainzState = MutableStateFlow(OnlineUiState())
     val musicBrainzState: StateFlow<OnlineUiState> = _musicBrainzState.asStateFlow()
 
@@ -239,6 +250,9 @@ class MusicViewModel(application: Application) :
     val playerState: StateFlow<PlayerUiState> = playerConnection.state
 
     private var loadJob: Job? = null
+    private var onlineLoadJob: Job? = null
+    private var onlineLoadMoreJob: Job? = null
+    private var onlineSearchJob: Job? = null
     private var musicBrainzSearchJob: Job? = null
     private var mdundoSearchJob: Job? = null
     private var deezerPlayJob: Job? = null
@@ -247,12 +261,16 @@ class MusicViewModel(application: Application) :
     private var restoreJob: Job? = null
     private var lastAuthUserId: String? = null
     private var lastAuthSessionGeneration = 0
+    private var nextOnlinePageUrl: String? = null
+    private var onlineRequestVersion = 0
     private var musicBrainzRequestVersion = 0
     private var musicBrainzLoadedQuery = ""
     private var mdundoRequestVersion = 0
     private var retriedDeezerSongId: Long? = null
     private var lastPlayedSongs: List<Song> = emptyList()
     private val recentOnlineTracksBySongId = mutableMapOf<Long, OnlineTrack>()
+    private val onlineSearchCache =
+        LinkedHashMap<String, CachedOnlineSearch>(16, 0.75f, true)
     private val musicBrainzTrackCache =
         LinkedHashMap<String, List<OnlineTrack>>(16, 0.75f, true)
     private val mdundoSearchCache =
@@ -582,6 +600,35 @@ class MusicViewModel(application: Application) :
 
     fun setOnlineQuery(value: String) {
         _onlineQuery.value = value
+        onlineRequestVersion += 1
+        onlineSearchJob?.cancel()
+        onlineLoadJob?.cancel()
+        onlineLoadMoreJob?.cancel()
+        _isLoadingMoreOnline.value = false
+        onlineSearchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            loadOnlineTracks(value)
+        }
+    }
+
+    fun openOnlineTracks() {
+        ensureOnlineLoaded()
+    }
+
+    fun openOnlineSearch(query: String) {
+        _onlineQuery.value = query
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(query)
+    }
+
+    fun submitOnlineSearch() {
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
+    fun retryOnlineTracks() {
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(_onlineQuery.value, forceRefresh = true)
     }
 
     fun setMusicBrainzQuery(value: String) {
@@ -649,6 +696,64 @@ class MusicViewModel(application: Application) :
     fun retryMdundoTracks() {
         mdundoSearchJob?.cancel()
         loadMdundoTracks(_mdundoQuery.value, forceRefresh = true)
+    }
+
+    fun loadMoreOnlineTracks() {
+        val nextUrl = nextOnlinePageUrl ?: return
+        if (_isLoadingMoreOnline.value || _onlineState.value.isLoading) return
+        val requestVersion = onlineRequestVersion
+        val queryAtStart = _onlineQuery.value.trim()
+        _isLoadingMoreOnline.value = true
+        onlineLoadMoreJob?.cancel()
+        onlineLoadMoreJob = viewModelScope.launch {
+            try {
+                deezerRepository.loadNextTracks(nextUrl)
+                    .onSuccess { page ->
+                        if (!isActive ||
+                            requestVersion != onlineRequestVersion ||
+                            _onlineQuery.value.trim() != queryAtStart
+                        ) {
+                            return@onSuccess
+                        }
+                        nextOnlinePageUrl = page.next
+                        _onlineHasMore.value = page.next != null
+                        _onlineState.update { state ->
+                            state.copy(
+                                tracks = mergeOnlineTracks(
+                                    primary = state.tracks,
+                                    secondary = page.items,
+                                ),
+                                isLoading = false,
+                                errorMessage = null,
+                                hasLoaded = true,
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Log.e(
+                            "DanielsMusicOnline",
+                            "Failed to load more Deezer tracks",
+                            error,
+                        )
+                        if (requestVersion != onlineRequestVersion ||
+                            _onlineQuery.value.trim() != queryAtStart
+                        ) {
+                            return@onFailure
+                        }
+                        val message = if (error is NoInternetException) {
+                            "No internet connection. Couldn't load more tracks."
+                        } else {
+                            "Couldn't load more songs. Please try again."
+                        }
+                        _messages.tryEmit(message)
+                    }
+            } finally {
+                if (requestVersion == onlineRequestVersion) {
+                    _isLoadingMoreOnline.value = false
+                }
+            }
+        }
     }
 
     fun playDownloadedTrack(track: OnlineTrack) {
@@ -1017,6 +1122,319 @@ class MusicViewModel(application: Application) :
         startOnlineDownload(track, deezerTrackId)
     }
 
+    private fun ensureOnlineLoaded() {
+        val state = _onlineState.value
+        if (state.isLoading || state.hasLoaded) return
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
+    private fun loadOnlineTracks(query: String, forceRefresh: Boolean = false) {
+        val requestVersion = ++onlineRequestVersion
+        val trimmedQuery = query.trim()
+        val cacheKey = trimmedQuery.lowercase(Locale.ROOT)
+        onlineLoadJob?.cancel()
+        onlineLoadMoreJob?.cancel()
+        _isLoadingMoreOnline.value = false
+        nextOnlinePageUrl = null
+        _onlineHasMore.value = false
+        if (forceRefresh && trimmedQuery.isNotEmpty()) {
+            onlineSearchCache.remove(cacheKey)
+        }
+        val cached = if (trimmedQuery.isNotEmpty() && !forceRefresh) {
+            onlineSearchCache[cacheKey]
+        } else {
+            null
+        }
+        if (cached != null) {
+            nextOnlinePageUrl = cached.nextUrl
+            _onlineHasMore.value = cached.nextUrl != null
+            _onlineState.update { state ->
+                state.copy(
+                    tracks = cached.items,
+                    relatedTracks = cached.relatedItems,
+                    isLoading = false,
+                    isLoadingRelated = cached.isLoadingRelated,
+                    errorMessage = null,
+                    clientIdMissing = false,
+                    hasLoaded = true,
+                )
+            }
+            if (cached.isLoadingRelated) {
+                onlineLoadJob = launchRelatedTracks(
+                    query = trimmedQuery,
+                    primary = cached.items,
+                    nextUrl = cached.nextUrl,
+                    cacheKey = cacheKey,
+                    requestVersion = requestVersion,
+                )
+            }
+            return
+        }
+        _onlineState.update { state ->
+            state.copy(
+                tracks = emptyList(),
+                relatedTracks = emptyList(),
+                isLoading = true,
+                isLoadingRelated = false,
+                errorMessage = null,
+                clientIdMissing = false,
+            )
+        }
+        onlineLoadJob = viewModelScope.launch {
+            val musicBrainzJob = if (trimmedQuery.isNotEmpty()) {
+                async { searchMusicBrainzFallback(trimmedQuery, forceRefresh) }
+            } else {
+                null
+            }
+            val deezerResult = if (trimmedQuery.isEmpty()) {
+                deezerRepository.getChartTracks(limit = DEFAULT_ONLINE_LIMIT)
+            } else {
+                deezerRepository.searchTracks(
+                    query = trimmedQuery,
+                    limit = DEFAULT_ONLINE_LIMIT,
+                )
+            }
+            if (!isActive ||
+                requestVersion != onlineRequestVersion ||
+                _onlineQuery.value.trim() != trimmedQuery
+            ) {
+                musicBrainzJob?.cancel()
+                return@launch
+            }
+            val deezerError = deezerResult.exceptionOrNull()
+            if (deezerError is CancellationException) {
+                musicBrainzJob?.cancel()
+                throw deezerError
+            }
+            val musicBrainzItems = if (musicBrainzJob != null) {
+                val items = withTimeoutOrNull(MUSICBRAINZ_COMBINE_TIMEOUT_MS) {
+                    musicBrainzJob.await()
+                }
+                if (items == null) musicBrainzJob.cancel()
+                items.orEmpty()
+            } else {
+                emptyList()
+            }
+            if (!isActive ||
+                requestVersion != onlineRequestVersion ||
+                _onlineQuery.value.trim() != trimmedQuery
+            ) {
+                return@launch
+            }
+            val page = deezerResult.getOrNull()
+            val items = mergeOnlineTracks(
+                primary = page?.items.orEmpty(),
+                secondary = musicBrainzItems,
+            )
+            if (page != null || items.isNotEmpty()) {
+                val nextUrl = page?.next
+                nextOnlinePageUrl = nextUrl
+                _onlineHasMore.value = nextUrl != null
+                val shouldLoadRelated = trimmedQuery.isNotEmpty() && items.isNotEmpty()
+                _onlineState.update { state ->
+                    state.copy(
+                        tracks = items,
+                        relatedTracks = emptyList(),
+                        isLoading = false,
+                        isLoadingRelated = shouldLoadRelated,
+                        errorMessage = null,
+                        clientIdMissing = false,
+                        hasLoaded = true,
+                    )
+                }
+                if (shouldLoadRelated) {
+                    val related = fetchRelatedOnlineTracks(
+                        query = trimmedQuery,
+                        primary = items,
+                    )
+                    if (!isActive ||
+                        requestVersion != onlineRequestVersion ||
+                        _onlineQuery.value.trim() != trimmedQuery
+                    ) {
+                        return@launch
+                    }
+                    _onlineState.update { state ->
+                        state.copy(
+                            relatedTracks = related,
+                            isLoadingRelated = false,
+                        )
+                    }
+                    cacheOnlineSearch(
+                        cacheKey,
+                        CachedOnlineSearch(
+                            items = items,
+                            nextUrl = nextUrl,
+                            relatedItems = related,
+                        ),
+                    )
+                } else if (trimmedQuery.isNotEmpty()) {
+                    cacheOnlineSearch(
+                        cacheKey,
+                        CachedOnlineSearch(items = items, nextUrl = nextUrl),
+                    )
+                }
+            } else {
+                Log.e("DanielsMusicOnline", "Failed to load online tracks", deezerError)
+                val baseMessage = when (deezerError) {
+                    is NoInternetException ->
+                        "No internet connection. Check your connection and try again."
+                    else -> "Couldn't search songs. Please try again."
+                }
+                val detail = deezerError?.message?.takeIf { message ->
+                    deezerError !is NoInternetException && message.isNotBlank()
+                }
+                val message = if (detail != null) "$baseMessage ($detail)" else baseMessage
+                _onlineState.update { state ->
+                    state.copy(
+                        tracks = emptyList(),
+                        relatedTracks = emptyList(),
+                        isLoading = false,
+                        isLoadingRelated = false,
+                        errorMessage = message,
+                        hasLoaded = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun launchRelatedTracks(
+        query: String,
+        primary: List<OnlineTrack>,
+        nextUrl: String?,
+        cacheKey: String,
+        requestVersion: Int,
+    ): Job = viewModelScope.launch {
+        val related = try {
+            fetchRelatedOnlineTracks(query = query, primary = primary)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("DanielsMusicOnline", "Failed to load related songs", e)
+            emptyList()
+        }
+        if (!isActive ||
+            requestVersion != onlineRequestVersion ||
+            _onlineQuery.value.trim() != query
+        ) {
+            return@launch
+        }
+        _onlineState.update { state ->
+            state.copy(
+                relatedTracks = related,
+                isLoadingRelated = false,
+            )
+        }
+        cacheOnlineSearch(
+            cacheKey,
+            CachedOnlineSearch(
+                items = primary,
+                nextUrl = nextUrl,
+                relatedItems = related,
+            ),
+        )
+    }
+
+    private suspend fun fetchRelatedOnlineTracks(
+        query: String,
+        primary: List<OnlineTrack>,
+    ): List<OnlineTrack> {
+        if (primary.isEmpty()) return emptyList()
+        val seedArtist = primary
+            .firstOrNull { track ->
+                track.artistName.isNotBlank() &&
+                    !track.artistName.equals("Unknown artist", ignoreCase = true)
+            }
+            ?.artistName
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: query.trim()
+        if (seedArtist.isEmpty()) return emptyList()
+
+        val seenIds = primary.mapTo(HashSet()) { track -> track.id }
+        val seenKeys = primary.mapNotNullTo(HashSet()) { track ->
+            onlineTrackKey(track).takeIf { key -> key.isNotEmpty() }
+        }
+        val related = ArrayList<OnlineTrack>()
+
+        fun addCandidate(track: OnlineTrack) {
+            if (related.size >= RELATED_ONLINE_LIMIT) return
+            if (!seenIds.add(track.id)) return
+            val key = onlineTrackKey(track)
+            if (key.isNotEmpty() && !seenKeys.add(key)) return
+            related += track
+        }
+
+        val artistId = deezerRepository.searchArtists(seedArtist, limit = 1)
+            .getOrNull()
+            ?.items
+            ?.firstOrNull()
+            ?.id
+        if (artistId != null) {
+            deezerRepository.getArtistTopTracks(
+                artistId = artistId,
+                limit = DEFAULT_ONLINE_LIMIT,
+            ).getOrNull()?.items.orEmpty().forEach { track -> addCandidate(track) }
+        }
+        if (related.size < RELATED_ONLINE_MIN) {
+            deezerRepository.searchTracks(
+                query = seedArtist,
+                limit = DEFAULT_ONLINE_LIMIT,
+            ).getOrNull()?.items.orEmpty().forEach { track -> addCandidate(track) }
+        }
+        return related.take(RELATED_ONLINE_LIMIT)
+    }
+
+    private suspend fun searchMusicBrainzFallback(
+        query: String,
+        forceRefresh: Boolean = false,
+    ): List<OnlineTrack> = try {
+        fetchMusicBrainzTracks(query = query, forceRefresh = forceRefresh)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("DanielsMusicOnline", "Failed to search MusicBrainz", e)
+        emptyList()
+    }
+
+    private fun mergeOnlineTracks(
+        primary: List<OnlineTrack>,
+        secondary: List<OnlineTrack>,
+    ): List<OnlineTrack> {
+        val merged = ArrayList<OnlineTrack>(primary.size + secondary.size)
+        val seenIds = HashSet<String>(primary.size + secondary.size)
+        val seenKeys = HashSet<String>()
+        for (track in primary) {
+            if (!seenIds.add(track.id)) continue
+            val key = onlineTrackKey(track)
+            if (key.isNotEmpty()) seenKeys.add(key)
+            merged += track
+        }
+        for (track in secondary) {
+            if (!seenIds.add(track.id)) continue
+            val key = onlineTrackKey(track)
+            if (key.isNotEmpty() && !seenKeys.add(key)) continue
+            merged += track
+        }
+        return merged
+    }
+
+    private fun onlineTrackKey(track: OnlineTrack): String {
+        val title = normalizeOnlineMatchText(track.name)
+        val artist = normalizeOnlineMatchText(track.artistName)
+        return if (title.isEmpty() || artist.isEmpty()) "" else "$title|$artist"
+    }
+
+    private fun normalizeOnlineMatchText(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(ONLINE_KEY_NON_WORD, " ")
+            .trim()
+
+    private fun cacheOnlineSearch(key: String, value: CachedOnlineSearch) {
+        onlineSearchCache[key] = value
+        trimCache(onlineSearchCache)
+    }
+
     private fun loadMusicBrainzTracks(query: String, forceRefresh: Boolean = false) {
         val requestVersion = ++musicBrainzRequestVersion
         val trimmedQuery = query.trim()
@@ -1276,6 +1694,12 @@ class MusicViewModel(application: Application) :
                 onlineSongId(track.id) == songId
             }
             ?: _downloadedOnlineTracks.value.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _onlineState.value.tracks.firstOrNull { track ->
+                onlineSongId(track.id) == songId
+            }
+            ?: _onlineState.value.relatedTracks.firstOrNull { track ->
                 onlineSongId(track.id) == songId
             }
             ?: _mdundoState.value.tracks.firstOrNull { track ->
@@ -2068,11 +2492,23 @@ class MusicViewModel(application: Application) :
         val scan: FolderScanResult,
     )
 
+    private data class CachedOnlineSearch(
+        val items: List<OnlineTrack>,
+        val nextUrl: String?,
+        val relatedItems: List<OnlineTrack> = emptyList(),
+        val isLoadingRelated: Boolean = false,
+    )
+
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
+        const val DEFAULT_ONLINE_LIMIT = 25
         const val DEFAULT_MUSICBRAINZ_LIMIT = 10
         const val DEFAULT_MDUNDO_LIMIT = 40
+        const val RELATED_ONLINE_LIMIT = 12
+        const val RELATED_ONLINE_MIN = 8
         const val MAX_SEARCH_CACHE_ENTRIES = 32
+        const val MUSICBRAINZ_COMBINE_TIMEOUT_MS = 3500L
+        val ONLINE_KEY_NON_WORD = Regex("[^\\p{L}\\p{N}]+")
         val AUDIO_EXTENSION_REGEX = Regex(
             "\\.(?:mp3|m4a|aac|wav|flac|ogg|oga|opus|weba)$",
             RegexOption.IGNORE_CASE,

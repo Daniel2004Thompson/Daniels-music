@@ -21,7 +21,7 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 32
+        versionCode = 33
         versionName = "11.0.0"
 
         buildConfigField(

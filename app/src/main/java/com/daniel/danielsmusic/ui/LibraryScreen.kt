@@ -625,8 +625,8 @@ private fun LibrarySearchResults(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Use Internet Search to search the web for \"$query\" and " +
-                        "save any audio download link directly to Music.",
+                    text = "Find \"$query\" with one-tap download buttons and related songs " +
+                        "in Internet Search, or open the Web tab for more audio links.",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                 )

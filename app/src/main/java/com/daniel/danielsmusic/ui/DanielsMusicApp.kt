@@ -46,7 +46,10 @@ fun DanielsMusicApp(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
+    val onlineHasMore by viewModel.onlineHasMore.collectAsStateWithLifecycle()
+    val isLoadingMoreOnline by viewModel.isLoadingMoreOnline.collectAsStateWithLifecycle()
     val musicBrainzState by viewModel.musicBrainzState.collectAsStateWithLifecycle()
     val musicBrainzQuery by viewModel.musicBrainzQuery.collectAsStateWithLifecycle()
     val mdundoState by viewModel.mdundoState.collectAsStateWithLifecycle()
@@ -115,7 +118,7 @@ fun DanielsMusicApp(
     val openInternetSearch: (String?) -> Unit = { searchQuery ->
         val trimmedQuery = searchQuery?.trim().orEmpty()
         if (trimmedQuery.isNotEmpty()) {
-            viewModel.setOnlineQuery(trimmedQuery)
+            viewModel.openOnlineSearch(trimmedQuery)
             internetSearchNonce += 1L
         }
         selectTab(MainTab.SEARCH)
@@ -165,6 +168,12 @@ fun DanielsMusicApp(
 
     LaunchedEffect(authState.user?.id, authState.sessionGeneration) {
         viewModel.onAuthStateChanged(authState.user, authState.sessionGeneration)
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == MainTab.SEARCH) {
+            viewModel.openOnlineTracks()
+        }
     }
 
     val syncStatusMessage = if (cloudSyncState.status == CloudSyncStatus.FAILED) {
@@ -375,13 +384,23 @@ fun DanielsMusicApp(
                 onSelectTab = selectTab,
             )
             MainTab.SEARCH -> OnlineScreen(
+                state = onlineState,
                 query = onlineQuery,
                 searchNonce = internetSearchNonce,
+                downloadedIds = downloadedOnlineIds,
+                downloadProgress = onlineDownloadProgress,
                 playerState = playerState,
+                hasMoreOnline = onlineHasMore,
+                isLoadingMoreOnline = isLoadingMoreOnline,
                 onQueryChange = viewModel::setOnlineQuery,
-                onSubmitSearch = { internetSearchNonce += 1L },
-                onWebDownload = viewModel::downloadWebAudio,
+                onSubmitOnlineSearch = viewModel::submitOnlineSearch,
+                onSubmitWebSearch = { internetSearchNonce += 1L },
+                onTrackClick = viewModel::playOnlineTrack,
                 onTogglePlayPause = viewModel::togglePlayPause,
+                onDownload = viewModel::downloadOnlineTrack,
+                onRetryOnline = viewModel::retryOnlineTracks,
+                onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
+                onWebDownload = viewModel::downloadWebAudio,
                 onPrevious = viewModel::skipPrevious,
                 onNext = viewModel::skipNext,
                 onOpenNowPlaying = { showNowPlaying = true },

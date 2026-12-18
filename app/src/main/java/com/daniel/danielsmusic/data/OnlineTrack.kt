@@ -92,9 +92,13 @@ val OnlineTrack.isMdundoTrack: Boolean
 val OnlineTrack.isWebAudioTrack: Boolean
     get() = sourceLabel == WEB_AUDIO_SOURCE_LABEL
 
+val OnlineTrack.isDeezerTrack: Boolean
+    get() = sourceLabel == DeezerRepository.SOURCE_LABEL
+
 val OnlineTrack.canDownload: Boolean
     get() = !downloadUrl.isNullOrBlank() ||
         isMusicBrainzTrack ||
+        isDeezerTrack ||
         (isMdundoTrack && audioUrl.isNotBlank())
 
 enum class OnlineSource(val label: String) {
@@ -105,7 +109,9 @@ enum class OnlineSource(val label: String) {
 
 data class OnlineUiState(
     val tracks: List<OnlineTrack> = emptyList(),
+    val relatedTracks: List<OnlineTrack> = emptyList(),
     val isLoading: Boolean = false,
+    val isLoadingRelated: Boolean = false,
     val errorMessage: String? = null,
     val clientIdMissing: Boolean = false,
     val hasLoaded: Boolean = false,

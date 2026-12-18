@@ -16,8 +16,11 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +30,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -39,6 +46,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -56,12 +64,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -70,25 +80,616 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.daniel.danielsmusic.data.OnlineTrack
+import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.WebAudioDownload
+import com.daniel.danielsmusic.data.canDownload
+import com.daniel.danielsmusic.data.onlineSongId
 import com.daniel.danielsmusic.player.PlayerUiState
 import org.json.JSONArray
 import org.json.JSONTokener
 import java.util.Locale
 
+private enum class InternetSearchMode {
+    SONGS,
+    WEB,
+}
+
 /**
- * Full-screen Internet Search. It is an in-app browser for the open web rather than a
- * catalog tied to a specific music service. Searching opens general web results; tapping
- * an audio download link or choosing an audio file found on a page saves it to Music.
+ * Full-screen Internet Search. The Songs view turns any query into a list of playable,
+ * downloadable songs with related tracks, while the Web view keeps the in-app browser
+ * for opening download pages and saving direct HTTPS audio links to Music.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun OnlineScreen(
+    state: OnlineUiState,
+    query: String,
+    searchNonce: Long,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    playerState: PlayerUiState,
+    hasMoreOnline: Boolean,
+    isLoadingMoreOnline: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSubmitOnlineSearch: () -> Unit,
+    onSubmitWebSearch: () -> Unit,
+    onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownload: (OnlineTrack) -> Unit,
+    onRetryOnline: () -> Unit,
+    onLoadMoreOnline: () -> Unit,
+    onWebDownload: (WebAudioDownload) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onOpenMdundo: (String) -> Unit,
+    onSelectTab: (MainTab) -> Unit,
+) {
+    var modeName by rememberSaveable { mutableStateOf(InternetSearchMode.SONGS.name) }
+    val mode = InternetSearchMode.entries.firstOrNull { entry -> entry.name == modeName }
+        ?: InternetSearchMode.SONGS
+
+    if (mode == InternetSearchMode.WEB) {
+        InternetWebScreen(
+            query = query,
+            searchNonce = searchNonce,
+            playerState = playerState,
+            onQueryChange = onQueryChange,
+            onSubmitWebSearch = onSubmitWebSearch,
+            onWebDownload = onWebDownload,
+            onTogglePlayPause = onTogglePlayPause,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onOpenNowPlaying = onOpenNowPlaying,
+            onOpenMdundo = onOpenMdundo,
+            onSelectTab = onSelectTab,
+            onSwitchToSongs = { modeName = InternetSearchMode.SONGS.name },
+        )
+    } else {
+        InternetSongsScreen(
+            state = state,
+            query = query,
+            downloadedIds = downloadedIds,
+            downloadProgress = downloadProgress,
+            playerState = playerState,
+            hasMoreOnline = hasMoreOnline,
+            isLoadingMoreOnline = isLoadingMoreOnline,
+            onQueryChange = onQueryChange,
+            onSubmitSearch = onSubmitOnlineSearch,
+            onTrackClick = onTrackClick,
+            onTogglePlayPause = onTogglePlayPause,
+            onDownload = onDownload,
+            onRetry = onRetryOnline,
+            onLoadMore = onLoadMoreOnline,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onOpenNowPlaying = onOpenNowPlaying,
+            onOpenMdundo = onOpenMdundo,
+            onSelectTab = onSelectTab,
+            onSwitchToWeb = { modeName = InternetSearchMode.WEB.name },
+        )
+    }
+}
+
+@Composable
+private fun InternetSongsScreen(
+    state: OnlineUiState,
+    query: String,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    playerState: PlayerUiState,
+    hasMoreOnline: Boolean,
+    isLoadingMoreOnline: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownload: (OnlineTrack) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onOpenMdundo: (String) -> Unit,
+    onSelectTab: (MainTab) -> Unit,
+    onSwitchToWeb: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val submitSearch: () -> Unit = {
+        focusManager.clearFocus()
+        onSubmitSearch()
+    }
+
+    AuroraBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassIconButton(
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Library",
+                            onClick = { onSelectTab(MainTab.LIBRARY) },
+                        )
+
+                        Spacer(Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Internet Search",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Search any song, stream it, or download it to Music",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        GlassIconButton(
+                            icon = Icons.Rounded.LibraryMusic,
+                            contentDescription = "Open Mdundo search",
+                            onClick = { onOpenMdundo(query) },
+                        )
+
+                        Spacer(Modifier.width(8.dp))
+
+                        GlassIconButton(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh song results",
+                            onClick = onRetry,
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    InternetSearchField(
+                        query = query,
+                        placeholder = "Search any song or artist",
+                        onQueryChange = onQueryChange,
+                        onSubmitSearch = submitSearch,
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    InternetModeToggle(
+                        mode = InternetSearchMode.SONGS,
+                        onSelectSongs = {},
+                        onSelectWeb = onSwitchToWeb,
+                    )
+                }
+            },
+            bottomBar = {
+                MainBottomArea(
+                    selectedTab = MainTab.SEARCH,
+                    playerState = playerState,
+                    onSelectTab = onSelectTab,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                InternetSongsBody(
+                    state = state,
+                    query = query,
+                    downloadedIds = downloadedIds,
+                    downloadProgress = downloadProgress,
+                    playerState = playerState,
+                    hasMoreOnline = hasMoreOnline,
+                    isLoadingMoreOnline = isLoadingMoreOnline,
+                    onQueryChange = onQueryChange,
+                    onTrackClick = onTrackClick,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onDownload = onDownload,
+                    onRetry = onRetry,
+                    onLoadMore = onLoadMore,
+                    onSwitchToWeb = onSwitchToWeb,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InternetSongsBody(
+    state: OnlineUiState,
+    query: String,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    playerState: PlayerUiState,
+    hasMoreOnline: Boolean,
+    isLoadingMoreOnline: Boolean,
+    onQueryChange: (String) -> Unit,
+    onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownload: (OnlineTrack) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onSwitchToWeb: () -> Unit,
+) {
+    val context = LocalContext.current
+    val openLicense: (String) -> Unit = { url -> openExternalUrl(context, url) }
+    val scheme = MaterialTheme.colorScheme
+    val trimmedQuery = query.trim()
+
+    when {
+        state.isLoading && state.tracks.isEmpty() -> InternetSearchLoadingState()
+        state.errorMessage != null && state.tracks.isEmpty() -> InternetSearchMessage(
+            icon = Icons.Rounded.Search,
+            title = "Couldn't search songs",
+            message = state.errorMessage,
+            primaryLabel = "Try again",
+            onPrimary = onRetry,
+            secondaryLabel = "Open Web",
+            onSecondary = onSwitchToWeb,
+            colors = BrandColors.Sunset,
+        )
+        state.tracks.isEmpty() && trimmedQuery.isNotEmpty() -> InternetSearchMessage(
+            icon = Icons.Rounded.Search,
+            title = "No matching songs",
+            message = "No songs were found for \"$trimmedQuery\". Try another spelling or browse download sites in the Web tab.",
+            primaryLabel = "Clear search",
+            onPrimary = { onQueryChange("") },
+            secondaryLabel = "Open Web",
+            onSecondary = onSwitchToWeb,
+            colors = BrandColors.Lagoon,
+        )
+        state.tracks.isEmpty() -> InternetSearchMessage(
+            icon = Icons.Rounded.LibraryMusic,
+            title = "Find your next song",
+            message = "Search for any song or artist above to see results you can stream or download.",
+            primaryLabel = "Refresh",
+            onPrimary = onRetry,
+            secondaryLabel = "Open Web",
+            onSecondary = onSwitchToWeb,
+            colors = BrandColors.Lagoon,
+        )
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "internet-songs-section") {
+                Column(
+                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
+                ) {
+                    SectionLabel(
+                        title = if (trimmedQuery.isNotEmpty()) "Search results" else "Popular online",
+                        trailing = {
+                            Text(
+                                text = "${state.tracks.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                    if (trimmedQuery.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Tap a song to stream it, or tap the download button to save it to Music.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            items(
+                items = state.tracks,
+                key = { track -> "song:${track.id}" },
+            ) { track ->
+                InternetTrackRow(
+                    track = track,
+                    playerState = playerState,
+                    downloadedIds = downloadedIds,
+                    downloadProgress = downloadProgress,
+                    onTrackClick = onTrackClick,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onDownload = onDownload,
+                    onLicenseClick = openLicense,
+                )
+            }
+
+            if (hasMoreOnline) {
+                item(key = "internet-songs-load-more") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isLoadingMoreOnline) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = BrandColors.Magenta,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            PillChip(
+                                label = "Load more",
+                                selected = false,
+                                onClick = onLoadMore,
+                                icon = Icons.Rounded.Refresh,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.isLoadingRelated) {
+                item(key = "internet-related-loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, top = 14.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Related songs",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onBackground,
+                        )
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            color = BrandColors.Magenta,
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            text = "Finding more songs...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (state.relatedTracks.isNotEmpty()) {
+                item(key = "internet-related-section") {
+                    Column(
+                        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp),
+                    ) {
+                        SectionLabel(
+                            title = "Related songs",
+                            trailing = {
+                                Text(
+                                    text = "${state.relatedTracks.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "More songs you might like to stream or download.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                items(
+                    items = state.relatedTracks,
+                    key = { track -> "related:${track.id}" },
+                ) { track ->
+                    InternetTrackRow(
+                        track = track,
+                        playerState = playerState,
+                        downloadedIds = downloadedIds,
+                        downloadProgress = downloadProgress,
+                        onTrackClick = onTrackClick,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onDownload = onDownload,
+                        onLicenseClick = openLicense,
+                    )
+                }
+            }
+
+            item(key = "internet-open-web-shortcut") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(scheme.surfaceContainer.copy(alpha = 0.55f))
+                        .clickable(onClick = onSwitchToWeb)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Public,
+                        contentDescription = null,
+                        tint = BrandColors.Magenta,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Need another download source?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = "Open the web browser to find more MP3 links.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Open",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandColors.Magenta,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InternetTrackRow(
+    track: OnlineTrack,
+    playerState: PlayerUiState,
+    downloadedIds: Set<String>,
+    downloadProgress: Map<String, Float>,
+    onTrackClick: (OnlineTrack) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onDownload: (OnlineTrack) -> Unit,
+    onLicenseClick: (String) -> Unit,
+) {
+    OnlineTrackRow(
+        track = track,
+        isCurrent = onlineSongId(track.id) == playerState.currentSongId,
+        isPlaying = playerState.isPlaying,
+        isBuffering = playerState.isBuffering,
+        isDownloaded = track.id in downloadedIds,
+        canDownload = track.canDownload,
+        downloadProgress = downloadProgress[track.id],
+        onClick = { onTrackClick(track) },
+        onTogglePlayPause = onTogglePlayPause,
+        onDownload = { onDownload(track) },
+        onLicenseClick = onLicenseClick,
+    )
+}
+
+@Composable
+private fun InternetSearchLoadingState() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(
+            color = BrandColors.Magenta,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Searching songs and related tracks...",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun InternetSearchMessage(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+    colors: List<Color>,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .clip(RoundedCornerShape(34.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            colors.first().copy(alpha = 0.28f),
+                            colors.last().copy(alpha = 0.16f),
+                        ),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(colors)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        GradientButton(
+            text = primaryLabel,
+            onClick = onPrimary,
+        )
+        if (secondaryLabel != null && onSecondary != null) {
+            Spacer(Modifier.height(12.dp))
+            PillChip(
+                label = secondaryLabel,
+                selected = false,
+                onClick = onSecondary,
+                icon = Icons.Rounded.Public,
+            )
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InternetWebScreen(
     query: String,
     searchNonce: Long,
     playerState: PlayerUiState,
     onQueryChange: (String) -> Unit,
-    onSubmitSearch: () -> Unit,
+    onSubmitWebSearch: () -> Unit,
     onWebDownload: (WebAudioDownload) -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -96,6 +697,7 @@ fun OnlineScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenMdundo: (String) -> Unit,
     onSelectTab: (MainTab) -> Unit,
+    onSwitchToSongs: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -311,7 +913,7 @@ fun OnlineScreen(
 
     val submitSearch: () -> Unit = {
         focusManager.clearFocus()
-        onSubmitSearch()
+        onSubmitWebSearch()
     }
     val retryPage: () -> Unit = {
         errorMessageState.value = null
@@ -356,7 +958,7 @@ fun OnlineScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Search the open web and save any audio download link to Music",
+                                text = "Browse the web and save HTTPS audio links to Music",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -448,63 +1050,19 @@ fun OnlineScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    TextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                text = "Search the web for songs, artists or MP3s",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (query.isNotEmpty()) {
-                                    IconButton(onClick = { onQueryChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Clear search",
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                                IconButton(onClick = submitSearch) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = "Search the internet",
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                            unfocusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.52f),
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                            cursorColor = BrandColors.Magenta,
-                            focusedLeadingIconColor = scheme.onSurfaceVariant,
-                            unfocusedLeadingIconColor = scheme.onSurfaceVariant,
-                            focusedTrailingIconColor = scheme.onSurfaceVariant,
-                            unfocusedTrailingIconColor = scheme.onSurfaceVariant,
-                            focusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
-                            unfocusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
-                            focusedTextColor = scheme.onSurface,
-                            unfocusedTextColor = scheme.onSurface,
-                        ),
+                    InternetSearchField(
+                        query = query,
+                        placeholder = "Search the web for songs, artists or MP3s",
+                        onQueryChange = onQueryChange,
+                        onSubmitSearch = submitSearch,
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    InternetModeToggle(
+                        mode = InternetSearchMode.WEB,
+                        onSelectSongs = onSwitchToSongs,
+                        onSelectWeb = {},
                     )
                 }
             },
@@ -553,6 +1111,101 @@ fun OnlineScreen(
 }
 
 @Composable
+private fun InternetModeToggle(
+    mode: InternetSearchMode,
+    onSelectSongs: () -> Unit,
+    onSelectWeb: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PillChip(
+            label = "Songs",
+            selected = mode == InternetSearchMode.SONGS,
+            onClick = onSelectSongs,
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.LibraryMusic,
+        )
+        PillChip(
+            label = "Web",
+            selected = mode == InternetSearchMode.WEB,
+            onClick = onSelectWeb,
+            modifier = Modifier.weight(1f),
+            icon = Icons.Rounded.Public,
+        )
+    }
+}
+
+@Composable
+private fun InternetSearchField(
+    query: String,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onSubmitSearch) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(18.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.72f),
+            unfocusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.52f),
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            cursorColor = BrandColors.Magenta,
+            focusedLeadingIconColor = scheme.onSurfaceVariant,
+            unfocusedLeadingIconColor = scheme.onSurfaceVariant,
+            focusedTrailingIconColor = scheme.onSurfaceVariant,
+            unfocusedTrailingIconColor = scheme.onSurfaceVariant,
+            focusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
+            unfocusedPlaceholderColor = scheme.onSurfaceVariant.copy(alpha = 0.9f),
+            focusedTextColor = scheme.onSurface,
+            unfocusedTextColor = scheme.onSurface,
+        ),
+    )
+}
+
+@Composable
 private fun InternetWebError(
     message: String,
     onRetry: () -> Unit,
@@ -564,7 +1217,7 @@ private fun InternetWebError(
             .background(scheme.background.copy(alpha = 0.97f))
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier

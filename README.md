@@ -15,7 +15,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Internet Search (online)** — a dedicated **Internet** tab and **Internet** chip in the library that search the open web in an in-app browser. Results come from general web search rather than Deezer, Mdundo, MusicBrainz, Audiomack, or any music-service catalog. Submit a query, or open it from library search to carry the query across. Tap an HTTPS audio download link, or pick an audio file detected on the current page, to save it into the Music library; finished web downloads also sync and can be restored from their encoded source URL. Mdundo stays one tap away from the Library filter row and the Internet Search bar, with YouTube, YouTube Music, Mdundo, and MusicBrainz also available in the Library menu.
+- **Internet Search (online)** — a dedicated **Internet** tab and **Internet** chip in the library. The default **Songs** view turns any query into a list of matching tracks, each with a one-tap download button and a play control, followed by a **Related songs** section for more tracks to download. A **Web** toggle opens the in-app browser for general web search and direct audio downloads: tap an HTTPS audio download link, or pick an audio file detected on the current page, to save it into the Music library; finished web downloads also sync and can be restored from their encoded source URL. Mdundo stays one tap away from the Library filter row and the Internet Search bar, with YouTube, YouTube Music, Mdundo, and MusicBrainz also available in the Library menu.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Mdundo** — search Mdundo in a dedicated page, stream full songs inside Daniels Music with the main player, and download them to your Music library with the download button.
 - **Sharing** — send any song to another app with a single tap.
@@ -72,7 +72,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
 │   ├── SplashScreen.kt          # Animated aurora launch screen
 │   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
-│   ├── OnlineScreen.kt          # In-app web search browser and audio downloads
+│   ├── OnlineScreen.kt          # Internet Song search with downloads + Web browser tab
 │   ├── AccountScreen.kt         # Account, email verification, password reset, restore library
 │   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
 │   ├── QueueScreen.kt           # Up Next queue with reorder/remove
