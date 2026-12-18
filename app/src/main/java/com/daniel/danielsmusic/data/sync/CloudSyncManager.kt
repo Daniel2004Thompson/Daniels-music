@@ -235,7 +235,7 @@ class CloudSyncManager(
                 val remoteBeforePush = api.pullAll()
                 ensureUserStillActive(userId)
                 bridge.applyRemoteSyncSnapshot(filterPendingRemote(remoteBeforePush))
-                store.saveRemoteDownloads(remoteBeforePush.downloads)
+                publishRemoteDownloads(remoteBeforePush.downloads)
                 store.enqueueFullLocal(bridge.buildLocalSyncSnapshot())
                 updatePendingCount()
             }
@@ -246,7 +246,7 @@ class CloudSyncManager(
 
             val filtered = filterPendingRemote(remote)
             bridge.applyRemoteSyncSnapshot(filtered)
-            store.saveRemoteDownloads(remote.downloads)
+            publishRemoteDownloads(remote.downloads)
             val now = System.currentTimeMillis()
             store.saveLastSyncedAtMs(now)
             _state.update { state ->
@@ -370,6 +370,11 @@ class CloudSyncManager(
 
     private fun updatePendingCount() {
         _state.update { state -> state.copy(pendingCount = store.pendingCount()) }
+    }
+
+    private fun publishRemoteDownloads(rows: List<SyncTrackRow>) {
+        store.saveRemoteDownloads(rows)
+        _state.update { state -> state.copy(remoteDownloads = rows) }
     }
 
     private fun scheduleRetry() {

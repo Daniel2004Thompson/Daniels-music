@@ -130,3 +130,5 @@ Add them under the GitHub repository's **Settings → Secrets and variables → 
 Email verification and password reset use Managed Better Auth's Email OTP endpoints, so enable **Sign-in with Email** in Neon. If new accounts must verify their address, enable **Verify at Sign-up** and choose the **Verification code** method.
 
 Cloud sync expects `favorites(track_id, title, artist)`, `downloads(track_id, title, artist)`, `playlists(id, name)`, and `playlist_tracks(playlist_id, track_id, title, artist, position)` tables in Neon. The Android client never sends `user_id`; configure row-level security on those tables so each signed-in user can only read and write their own rows.
+
+For each sync request, the app asks Managed Better Auth for the short-lived JWT with `GET /get-session` using its stored session cookie, reads the `set-auth-jwt` response header (falling back to `session.token`), and sends it to the Data API as `Authorization: Bearer`. No API key, JWT, or Postgres connection string is stored in the app; enable **Use Neon Auth** when configuring the Data API. Only online-track library data is synced, and local files are never uploaded.

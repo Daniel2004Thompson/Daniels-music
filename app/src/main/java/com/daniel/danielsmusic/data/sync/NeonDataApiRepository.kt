@@ -386,7 +386,9 @@ class NeonDataApiRepository(
     private fun parseArray(raw: String): JSONArray {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed == "null") return JSONArray()
-        return runCatching { JSONArray(trimmed) }.getOrElse { JSONArray() }
+        return runCatching { JSONArray(trimmed) }.getOrElse {
+            throw SyncException("Unexpected response from the cloud sync server.")
+        }
     }
 
     private fun parseTrackRows(array: JSONArray): List<SyncTrackRow> = buildList {

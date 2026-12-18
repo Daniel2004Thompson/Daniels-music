@@ -42,6 +42,7 @@ import com.daniel.danielsmusic.data.searchMusicBrainzTracks
 import com.daniel.danielsmusic.data.sync.CloudSyncBridge
 import com.daniel.danielsmusic.data.sync.CloudSyncManager
 import com.daniel.danielsmusic.data.sync.CloudSyncState
+import com.daniel.danielsmusic.data.sync.CloudSyncStatus
 import com.daniel.danielsmusic.data.sync.LibraryRestoreUiState
 import com.daniel.danielsmusic.data.sync.LocalSyncPlaylist
 import com.daniel.danielsmusic.data.sync.LocalSyncSnapshot
@@ -1848,11 +1849,21 @@ class MusicViewModel(application: Application) :
             _messages.tryEmit("Restore is already in progress")
             return
         }
-        val missing = cloudSyncManager.state.value.remoteDownloads.filter { row ->
+        val syncState = cloudSyncManager.state.value
+        val missing = syncState.remoteDownloads.filter { row ->
             row.trackId !in _downloadedOnlineIds.value
         }
         if (missing.isEmpty()) {
-            _messages.tryEmit("All synced downloads are already on this device")
+            val message = when {
+                syncState.remoteDownloads.isNotEmpty() ->
+                    "All synced downloads are already on this device"
+                syncState.status == CloudSyncStatus.SYNCING ->
+                    "Synced downloads are still loading"
+                syncState.status == CloudSyncStatus.FAILED ->
+                    "Sync failed, will retry. Synced downloads will appear after sync."
+                else -> "No synced downloads to restore"
+            }
+            _messages.tryEmit(message)
             return
         }
         requestRestore(missing)
@@ -2031,11 +2042,21 @@ class MusicViewModel(application: Application) :
         if (row.trackId.startsWith(MDUNDO_TRACK_ID_PREFIX)) {
             val rawId = row.trackId.removePrefix(MDUNDO_TRACK_ID_PREFIX)
             val query = "${row.artist} ${row.title}".trim()
-            val candidates = searchMdundoTracks(
-                client = mdundoClient,
-                query = query,
-                limit = 60,
-            )
+            val savedFallback = saved?.takeIf { track ->
+                track.audioUrl.isNotBlank() || !track.downloadUrl.isNullOrBlank()
+            }
+            val candidates = try {
+                searchMdundoTracks(
+                    client = mdundoClient,
+                    query = query,
+                    limit = 60,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (savedFallback != null) return savedFallback
+                throw e
+            }
             val match = candidates.firstOrNull { track ->
                 track.id == row.trackId || track.id.removePrefix(MDUNDO_TRACK_ID_PREFIX) == rawId
             } ?: candidates.firstOrNull { track ->
@@ -2045,6 +2066,7 @@ class MusicViewModel(application: Application) :
             if (match != null && (match.audioUrl.isNotBlank() || !match.downloadUrl.isNullOrBlank())) {
                 return match
             }
+            if (savedFallback != null) return savedFallback
             throw IOException("This track isn't available to download right now")
         }
         if (row.trackId.startsWith(MUSICBRAINZ_TRACK_ID_PREFIX)) {

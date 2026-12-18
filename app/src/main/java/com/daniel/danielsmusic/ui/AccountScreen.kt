@@ -576,8 +576,14 @@ private fun RestoreLibraryCard(
         )
         Spacer(Modifier.height(12.dp))
         if (downloads.isEmpty()) {
+            val emptyMessage = when (syncState.status) {
+                CloudSyncStatus.SYNCING -> "Loading synced downloads..."
+                CloudSyncStatus.FAILED ->
+                    "Couldn't load synced downloads yet. They'll appear after sync retries."
+                else -> "No synced downloads yet."
+            }
             Text(
-                text = "No synced downloads yet.",
+                text = emptyMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
