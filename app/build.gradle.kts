@@ -21,8 +21,8 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 25
-        versionName = "7.2.0"
+        versionCode = 26
+        versionName = "8.0.0"
 
         buildConfigField(
             "String",
@@ -33,11 +33,6 @@ android {
             "String",
             "NEON_DATA_API_URL",
             "\"${envBuildConfigString("NEON_DATA_API_URL")}\"",
-        )
-        buildConfigField(
-            "String",
-            "JAMENDO_CLIENT_ID",
-            "\"${envBuildConfigString("JAMENDO_CLIENT_ID")}\"",
         )
     }
 

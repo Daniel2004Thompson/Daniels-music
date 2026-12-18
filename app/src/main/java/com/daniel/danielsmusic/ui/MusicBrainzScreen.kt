@@ -60,7 +60,6 @@ fun MusicBrainzScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
-    onOpenAudiomack: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -198,7 +197,6 @@ fun MusicBrainzScreen(
                     onLoadMore = {},
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
-                    onOpenAudiomack = onOpenAudiomack,
                 )
             }
         }

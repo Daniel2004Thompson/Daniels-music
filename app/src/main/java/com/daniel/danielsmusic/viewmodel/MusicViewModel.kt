@@ -6,13 +6,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.daniel.danielsmusic.BuildConfig
 import com.daniel.danielsmusic.data.DeezerRepository
 import com.daniel.danielsmusic.data.FolderMusicScanner
 import com.daniel.danielsmusic.data.FolderScanResult
-import com.daniel.danielsmusic.data.JAMENDO_SOURCE_LABEL
-import com.daniel.danielsmusic.data.JAMENDO_TRACK_ID_PREFIX
-import com.daniel.danielsmusic.data.JamendoRepository
 import com.daniel.danielsmusic.data.LibraryFilter
 import com.daniel.danielsmusic.data.LibraryPreferences
 import com.daniel.danielsmusic.data.MDUNDO_SOURCE_LABEL
@@ -86,7 +82,6 @@ class MusicViewModel(application: Application) :
     private val metadataStore = SongMetadataStore(application.applicationContext)
     private val folderScanner = FolderMusicScanner(application.applicationContext)
     private val deezerRepository = DeezerRepository()
-    private val jamendoRepository = JamendoRepository(BuildConfig.JAMENDO_CLIENT_ID)
     private val musicBrainzClient = OkHttpClient()
     private val mdundoClient = OkHttpClient()
     private val authRepository = NeonAuthRepository.getInstance(application.applicationContext)
@@ -488,15 +483,10 @@ class MusicViewModel(application: Application) :
         cloudSyncManager.retryNow()
     }
 
-    private fun isJamendoTrackId(trackId: String): Boolean =
-        trackId.startsWith(JAMENDO_TRACK_ID_PREFIX) ||
-            (trackId.isNotEmpty() && trackId.all { char -> char.isDigit() })
-
     private fun sourceLabelForTrackId(trackId: String): String? = when {
         trackId.startsWith("deezer:track:") -> DeezerRepository.SOURCE_LABEL
         trackId.startsWith(MDUNDO_TRACK_ID_PREFIX) -> MDUNDO_SOURCE_LABEL
         trackId.startsWith(MUSICBRAINZ_TRACK_ID_PREFIX) -> MUSICBRAINZ_SOURCE_LABEL
-        isJamendoTrackId(trackId) -> JAMENDO_SOURCE_LABEL
         else -> null
     }
 
@@ -878,10 +868,6 @@ class MusicViewModel(application: Application) :
                     resolveAndPlayMdundoPlaceholder(track)
                     return
                 }
-                isJamendoTrackId(track.id) -> {
-                    resolveAndPlayJamendoPlaceholder(track)
-                    return
-                }
                 else -> {
                     _messages.tryEmit("Preview unavailable for this track")
                     return
@@ -949,33 +935,6 @@ class MusicViewModel(application: Application) :
                         name = track.name.ifBlank { found.name },
                         artistName = track.artistName.ifBlank { found.artistName },
                         sourceLabel = MDUNDO_SOURCE_LABEL,
-                    )
-                }
-            if (playable == null) {
-                _messages.tryEmit("Preview unavailable for this track")
-                return@launch
-            }
-            recentOnlineTracksBySongId[onlineSongId(playable.id)] = playable
-            persistOnlineTrack(playable)
-            val song = playable.toSong()
-            lastPlayedSongs = listOf(song)
-            playerConnection.play(listOf(song), song)
-        }
-    }
-
-    private fun resolveAndPlayJamendoPlaceholder(track: OnlineTrack) {
-        deezerPlayJob?.cancel()
-        deezerPlayJob = viewModelScope.launch {
-            val fetched = jamendoRepository.getTrackById(track.id).getOrNull()
-            if (!isActive) return@launch
-            val playable = fetched
-                ?.takeIf { candidate -> candidate.audioUrl.isNotBlank() }
-                ?.let { resolved ->
-                    resolved.copy(
-                        id = track.id,
-                        name = track.name.ifBlank { resolved.name },
-                        artistName = track.artistName.ifBlank { resolved.artistName },
-                        sourceLabel = JAMENDO_SOURCE_LABEL,
                     )
                 }
             if (playable == null) {
@@ -1945,7 +1904,7 @@ class MusicViewModel(application: Application) :
                     }
                     try {
                         val resolved = resolveTrackForRestore(row)
-                        val downloadUrl = resolveRestoreDownloadUrl(resolved, row)
+                        val downloadUrl = resolveRestoreDownloadUrl(resolved)
                         if (downloadUrl.isNullOrBlank() ||
                             !downloadUrl.startsWith("https://", ignoreCase = true)
                         ) {
@@ -2138,39 +2097,17 @@ class MusicViewModel(application: Application) :
             if (saved != null && saved.audioUrl.isNotBlank()) return saved
             throw IOException("Full audio unavailable for this track")
         }
-        if (isJamendoTrackId(row.trackId)) {
-            val result = jamendoRepository.getTrackById(row.trackId)
-            val track = result.getOrNull()
-            if (track != null) return track
-            if (saved != null &&
-                (saved.audioUrl.isNotBlank() || !saved.downloadUrl.isNullOrBlank())
-            ) {
-                return saved
-            }
-            throw result.exceptionOrNull() ?: IOException("Jamendo track is unavailable")
-        }
         if (saved != null &&
             (saved.audioUrl.isNotBlank() || !saved.downloadUrl.isNullOrBlank())
         ) {
             return saved
         }
-        val jamendoMatch = jamendoRepository.getTrackById(row.trackId).getOrNull()
-        if (jamendoMatch != null) return jamendoMatch
         throw IOException("This track isn't available to restore")
     }
 
-    private fun resolveRestoreDownloadUrl(
-        track: OnlineTrack,
-        row: SyncTrackRow,
-    ): String? {
-        val isJamendo = isJamendoTrackId(row.trackId) ||
-            track.sourceLabel == JAMENDO_SOURCE_LABEL
-        if (isJamendo) {
-            return track.downloadUrl?.takeIf { it.isNotBlank() }
-        }
-        return track.downloadUrl?.takeIf { it.isNotBlank() }
+    private fun resolveRestoreDownloadUrl(track: OnlineTrack): String? =
+        track.downloadUrl?.takeIf { it.isNotBlank() }
             ?: track.audioUrl.takeIf { it.isNotBlank() }
-    }
 
     private fun restoreFailureMessage(error: Throwable?): String {
         if (error is NoInternetException) return "No internet connection"

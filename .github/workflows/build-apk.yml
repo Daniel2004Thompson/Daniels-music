@@ -76,7 +76,6 @@ jobs:
         env:
           NEON_AUTH_URL: ${{ secrets.NEON_AUTH_URL }}
           NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
-          JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
         run: |
           if [ -f "gradlew" ]; then
             chmod +x gradlew

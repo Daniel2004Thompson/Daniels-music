@@ -120,7 +120,6 @@ fun LibraryScreen(
     onOpenDownloads: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
-    onOpenAudiomack: (String) -> Unit,
     onQueryChange: (String) -> Unit,
     onOnlineQueryChange: (String) -> Unit,
     onOnlineTrackClick: (OnlineTrack) -> Unit,
@@ -222,7 +221,6 @@ fun LibraryScreen(
                         onLoadMore = onLoadMoreOnline,
                         onOpenYouTube = onOpenYouTube,
                         onOpenMdundo = onOpenMdundo,
-                        onOpenAudiomack = onOpenAudiomack,
                     )
                     query.isNotBlank() && libraryFilter != LibraryFilter.ONLINE ->
                         LibrarySearchResults(

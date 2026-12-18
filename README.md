@@ -58,7 +58,6 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── OnlineTrack.kt           # Online track model and Deezer source
 │   ├── MdundoRepository.kt      # Mdundo search and full-song matching
 │   ├── MusicBrainz.kt           # MusicBrainz recording search
-│   ├── JamendoRepository.kt     # Optional Jamendo track lookup for synced tracks
 │   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   ├── ArtworkLoader.kt         # Embedded album art loading and cache
@@ -125,7 +124,6 @@ Builds read these environment variables into `BuildConfig` and never commit thei
 | --- | --- | --- |
 | `NEON_AUTH_URL` | Accounts | Managed Better Auth base URL, for example `https://<endpoint>/neondb/auth`. |
 | `NEON_DATA_API_URL` | Cloud sync | Neon Data API REST URL; `/rest/v1` is appended when omitted. The endpoint must have Managed Better Auth JWTs enabled. |
-| `JAMENDO_CLIENT_ID` | Restoring legacy Jamendo tracks | Optional; only needed if synced tracks use legacy numeric Jamendo IDs. |
 
 Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. If a value is missing or invalid, the app shows a configuration message in Account and continues to work offline/signed out.
 

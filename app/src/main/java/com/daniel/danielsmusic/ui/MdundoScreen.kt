@@ -64,7 +64,6 @@ fun MdundoScreen(
     onNext: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenYouTube: (String, Boolean) -> Unit,
-    onOpenAudiomack: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -217,7 +216,6 @@ fun MdundoScreen(
                     onLoadMore = {},
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = { submitSearch() },
-                    onOpenAudiomack = onOpenAudiomack,
                 )
             }
         }
