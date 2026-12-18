@@ -97,7 +97,7 @@ fun AccountScreen(
     onRetrySync: () -> Unit,
     onRestoreAll: () -> Unit,
     onRestoreTrack: (SyncTrackRow) -> Unit,
-    onContinueOffline: (() -> Unit)? = null,
+    isAuthGate: Boolean = false,
 ) {
     when (authState.screen) {
         AuthScreen.ACCOUNT -> AccountOverview(
@@ -122,7 +122,7 @@ fun AccountScreen(
             onOpenSignUp = onOpenSignUp,
             onOpenForgotPassword = onOpenForgotPassword,
             onClearError = onClearError,
-            onContinueOffline = onContinueOffline,
+            showBack = !isAuthGate,
         )
         AuthScreen.SIGN_UP -> SignUpContent(
             authState = authState,
@@ -251,7 +251,7 @@ private fun AccountOverview(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "This build doesn't have NEON_AUTH_URL set, so sign-in and " +
-                                    "cloud sync aren't available. Local playback still works offline.",
+                                    "cloud sync aren't available. Configure accounts to continue.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -290,9 +290,8 @@ private fun AccountOverview(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "Sign in to sync favorites, playlists, and downloads " +
-                                        "across your devices. Daniels Music still works offline " +
-                                        "and signed out.",
+                                    text = "Sign in to continue to Daniels Music and sync your " +
+                                        "favorites, playlists, and downloads across your devices.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = scheme.onSurfaceVariant,
                                 )
@@ -981,7 +980,7 @@ private fun SignInContent(
     onOpenSignUp: () -> Unit,
     onOpenForgotPassword: (String) -> Unit,
     onClearError: () -> Unit,
-    onContinueOffline: (() -> Unit)? = null,
+    showBack: Boolean = true,
 ) {
     var useEmailCode by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf(authState.suggestedEmail.orEmpty()) }
@@ -990,9 +989,9 @@ private fun SignInContent(
     val busy = authState.isBusy
     AuthFormPage(
         title = "Sign in",
-        subtitle = "Sign in to sync your favorites, playlists, and downloads across devices.",
+        subtitle = "Sign in to continue to Daniels Music and sync your favorites, playlists, and downloads across devices.",
         onBack = onBack,
-        showBack = onContinueOffline == null,
+        showBack = showBack,
     ) {
         StatusMessages(authState.errorMessage, authState.infoMessage)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1114,23 +1113,6 @@ private fun SignInContent(
             TextButton(onClick = onOpenSignUp, enabled = !busy) {
                 Text("Create account")
             }
-        }
-        if (onContinueOffline != null) {
-            Spacer(Modifier.height(2.dp))
-            TextButton(
-                onClick = onContinueOffline,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Continue without an account")
-            }
-            Text(
-                text = "Your local library still works offline. You can sign in later from the menu.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

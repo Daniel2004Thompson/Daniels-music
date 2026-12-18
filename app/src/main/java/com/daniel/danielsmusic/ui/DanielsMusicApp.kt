@@ -99,10 +99,7 @@ fun DanielsMusicApp(
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
-    var authGatePassed by rememberSaveable { mutableStateOf(false) }
-    val startupAuthVisible = authState.configured &&
-        authState.user == null &&
-        !authGatePassed
+    val authRequired = authState.user == null
     var showMusicBrainz by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
@@ -145,10 +142,10 @@ fun DanielsMusicApp(
         openPlaylist.songIds.mapNotNull { songId -> songsById[songId] }
     }
 
-    // Ask for audio access automatically on the first launch. If it is denied, the
+    // Ask for audio access automatically after sign-in. If it is denied, the
     // permission screen stays visible with buttons to try again or open app settings.
-    LaunchedEffect(hasPermission, startupAuthVisible) {
-        if (!hasPermission && !autoRequested && !startupAuthVisible) {
+    LaunchedEffect(hasPermission, authRequired) {
+        if (!hasPermission && !autoRequested && !authRequired) {
             autoRequested = true
             permissionLauncher.launch(audioPermission())
         }
@@ -169,9 +166,6 @@ fun DanielsMusicApp(
 
     LaunchedEffect(authState.user?.id, authState.sessionGeneration) {
         viewModel.onAuthStateChanged(authState.user, authState.sessionGeneration)
-        if (authState.user != null) {
-            authGatePassed = true
-        }
     }
 
     val syncStatusMessage = if (cloudSyncState.status == CloudSyncStatus.FAILED) {
@@ -180,40 +174,25 @@ fun DanielsMusicApp(
         null
     }
 
-    if (startupAuthVisible || showAccount) {
-        BackHandler {
-            if (startupAuthVisible) {
-                if (authState.screen == AuthScreen.SIGN_IN) {
-                    authGatePassed = true
-                } else {
-                    authViewModel.showSignIn()
-                }
-            } else if (authState.screen != AuthScreen.ACCOUNT) {
-                authViewModel.handleBack()
-            } else {
-                showAccount = false
-            }
+    if (authRequired) {
+        val gateScreen = if (authState.screen == AuthScreen.ACCOUNT) {
+            AuthScreen.SIGN_IN
+        } else {
+            authState.screen
+        }
+        BackHandler(enabled = gateScreen != AuthScreen.SIGN_IN) {
+            authViewModel.showSignIn()
         }
         AccountScreen(
-            authState = authState,
+            authState = authState.copy(screen = gateScreen),
             syncState = cloudSyncState,
             restoreState = restoreUiState,
             downloadedOnlineIds = downloadedOnlineIds,
-            onBack = {
-                if (startupAuthVisible) {
-                    authGatePassed = true
-                } else {
-                    showAccount = false
-                }
-            },
+            onBack = { authViewModel.showSignIn() },
             onOpenSignIn = authViewModel::showSignIn,
             onOpenSignUp = authViewModel::showSignUp,
             onOpenForgotPassword = authViewModel::showForgotPassword,
-            onBackToAccount = if (startupAuthVisible) {
-                { authViewModel.showSignIn() }
-            } else {
-                authViewModel::backToAccount
-            },
+            onBackToAccount = { authViewModel.showSignIn() },
             onBackToSignIn = authViewModel::backToSignIn,
             onSignUp = authViewModel::signUp,
             onSignIn = authViewModel::signIn,
@@ -228,11 +207,7 @@ fun DanielsMusicApp(
             onRetrySync = viewModel::retryCloudSync,
             onRestoreAll = viewModel::restoreAllSyncedDownloads,
             onRestoreTrack = viewModel::restoreSyncedDownload,
-            onContinueOffline = if (startupAuthVisible) {
-                { authGatePassed = true }
-            } else {
-                null
-            },
+            isAuthGate = true,
         )
         return
     }
@@ -245,7 +220,40 @@ fun DanielsMusicApp(
         return
     }
 
-    if (showQueue) {
+    if (showAccount) {
+        BackHandler {
+            if (authState.screen != AuthScreen.ACCOUNT) {
+                authViewModel.handleBack()
+            } else {
+                showAccount = false
+            }
+        }
+        AccountScreen(
+            authState = authState,
+            syncState = cloudSyncState,
+            restoreState = restoreUiState,
+            downloadedOnlineIds = downloadedOnlineIds,
+            onBack = { showAccount = false },
+            onOpenSignIn = authViewModel::showSignIn,
+            onOpenSignUp = authViewModel::showSignUp,
+            onOpenForgotPassword = authViewModel::showForgotPassword,
+            onBackToAccount = authViewModel::backToAccount,
+            onBackToSignIn = authViewModel::backToSignIn,
+            onSignUp = authViewModel::signUp,
+            onSignIn = authViewModel::signIn,
+            onRequestEmailCode = authViewModel::requestEmailSignInCode,
+            onVerifyOtp = authViewModel::verifyOtp,
+            onResendOtp = authViewModel::resendOtp,
+            onRequestPasswordReset = authViewModel::requestPasswordReset,
+            onResendPasswordResetOtp = authViewModel::resendPasswordResetOtp,
+            onResetPassword = authViewModel::resetPassword,
+            onClearError = authViewModel::clearError,
+            onSignOut = authViewModel::signOut,
+            onRetrySync = viewModel::retryCloudSync,
+            onRestoreAll = viewModel::restoreAllSyncedDownloads,
+            onRestoreTrack = viewModel::restoreSyncedDownload,
+        )
+    } else if (showQueue) {
         BackHandler { showQueue = false }
         QueueScreen(
             state = playerState,

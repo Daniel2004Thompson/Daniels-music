@@ -9,7 +9,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
-- **Account & cloud sync** — optional Neon Managed Better Auth account with email/password sign-up (including password confirmation), verification-code email checks, password sign-in, “Email me a code” sign-in, and password reset with a 6-digit email code. On first launch, sign-in is the opening page; choose **Continue without an account** to use the app offline. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, so offline and signed-out use keep working.
+- **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation), verification-code email checks, password sign-in, “Email me a code” sign-in, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
 - **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
@@ -112,11 +112,11 @@ This project is not compiled on a phone or in Termux. Instead, GitHub Actions bu
 
 3. Open the repository's **Actions** tab and wait for the **Build Daniels Music** workflow to finish (it also runs on manual `workflow_dispatch`).
 4. Download the `daniels-music-debug-apk` artifact, extract it, and install the `.apk` on your Android device. Each successful build also publishes a GitHub Release (`debug-build-<run-number>`) with the APK attached, so you can grab it directly from the **Releases** page.
-5. Sign in, create an account, or choose **Continue without an account**, then grant the audio permission.
+5. Sign in or create an account, then grant the audio permission.
 
 The workflow uses JDK 17, the Gradle wrapper, and uploads `app/build/outputs/apk/debug/*.apk`.
 
-### Optional Neon account and sync configuration
+### Neon account and sync configuration
 
 Builds read these environment variables into `BuildConfig` and never commit their values:
 
@@ -125,7 +125,7 @@ Builds read these environment variables into `BuildConfig` and never commit thei
 | `NEON_AUTH_URL` | Accounts | Managed Better Auth base URL, for example `https://<endpoint>/neondb/auth`. |
 | `NEON_DATA_API_URL` | Cloud sync | Neon Data API REST URL; `/rest/v1` is appended when omitted. The endpoint must have Managed Better Auth JWTs enabled. |
 
-Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. If a value is missing or invalid, the app skips the opening sign-in page and continues to work offline/signed out.
+Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. Sign-in is required, so configure `NEON_AUTH_URL` before building; if a value is missing or invalid, the sign-in page shows a configuration message and the app stays there.
 
 Email verification and password reset use Managed Better Auth's Email OTP endpoints, so enable **Sign-in with Email** in Neon. If new accounts must verify their address, enable **Verify at Sign-up** and choose the **Verification code** method.
 

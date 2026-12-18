@@ -73,7 +73,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         if (!repository.isConfigured) {
-            _uiState.update { it.copy(initialized = true, configured = false) }
+            _uiState.update {
+                it.copy(
+                    initialized = true,
+                    configured = false,
+                    screen = AuthScreen.SIGN_IN,
+                    errorMessage = "Account sign-in isn't configured in this build.",
+                )
+            }
         } else {
             val cachedUser = repository.cachedUser()
             if (cachedUser != null && repository.hasStoredSession()) {
@@ -82,7 +89,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(user = cachedUser, initialized = true) }
                 refreshStoredSession()
             } else {
-                // No saved account yet: make sign-in the first page on launch.
+                // No saved account yet: require sign-in as the first page on launch.
                 _uiState.update {
                     it.copy(initialized = true, screen = AuthScreen.SIGN_IN)
                 }
@@ -740,10 +747,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 user = null,
-                screen = AuthScreen.ACCOUNT,
+                screen = AuthScreen.SIGN_IN,
                 isBusy = false,
                 errorMessage = null,
-                infoMessage = "You're signed out. Your local library is still available.",
+                infoMessage = "You're signed out. Sign in to continue.",
                 pendingVerification = null,
                 pendingPasswordReset = null,
                 cooldownSeconds = 0,
