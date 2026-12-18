@@ -2,8 +2,6 @@
 
 package com.daniel.danielsmusic.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,17 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -49,20 +41,19 @@ import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * Full-screen internet search page for online music sites. Search results can be streamed
- * and downloaded into the local Music library.
+ * Full-screen Internet Search page. It is a unified online search that combines results
+ * from multiple internet sources, separate from the dedicated site-specific pages, and
+ * lets results be streamed or downloaded into the local Music library.
  */
 @Composable
 fun OnlineScreen(
     state: OnlineUiState,
-    source: OnlineSource,
     query: String,
     downloadedIds: Set<String>,
     downloadProgress: Map<String, Float>,
     playerState: PlayerUiState,
     hasMoreOnline: Boolean,
     isLoadingMoreOnline: Boolean,
-    onSourceChange: (OnlineSource) -> Unit,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onTrackClick: (OnlineTrack) -> Unit,
@@ -109,21 +100,13 @@ fun OnlineScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Search songs and download from online sites, or open MusicBrainz, YouTube and Mdundo",
+                                text = "One search across online music sources — stream results or download them to your library",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-
-                        GlassIconButton(
-                            icon = Icons.Rounded.PlayCircle,
-                            contentDescription = "Search YouTube in app",
-                            onClick = { onOpenYouTube(query, false) },
-                        )
-
-                        Spacer(Modifier.width(6.dp))
 
                         GlassIconButton(
                             icon = Icons.Rounded.Refresh,
@@ -193,49 +176,6 @@ fun OnlineScreen(
                         ),
                     )
 
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OnlineSource.entries
-                            .filter { onlineSource -> onlineSource == OnlineSource.DEEZER }
-                            .forEach { onlineSource ->
-                                PillChip(
-                                    label = onlineSource.label,
-                                    selected = onlineSource == source,
-                                    icon = Icons.Rounded.Public,
-                                    onClick = { onSourceChange(onlineSource) },
-                                )
-                            }
-                        PillChip(
-                            label = "MusicBrainz",
-                            selected = false,
-                            icon = Icons.Rounded.Public,
-                            onClick = { onOpenMusicBrainz(query) },
-                        )
-                        PillChip(
-                            label = "YouTube",
-                            selected = false,
-                            icon = Icons.Rounded.PlayCircle,
-                            onClick = { onOpenYouTube(query, false) },
-                        )
-                        PillChip(
-                            label = "YouTube Music",
-                            selected = false,
-                            icon = Icons.Rounded.PlayCircle,
-                            onClick = { onOpenYouTube(query, true) },
-                        )
-                        PillChip(
-                            label = "Mdundo",
-                            selected = false,
-                            icon = Icons.Rounded.LibraryMusic,
-                            onClick = { onOpenMdundo(query) },
-                        )
-                    }
                 }
             },
             bottomBar = {
@@ -257,7 +197,7 @@ fun OnlineScreen(
             ) {
                 OnlineContent(
                     state = state,
-                    source = source,
+                    source = OnlineSource.DEEZER,
                     query = query,
                     downloadedIds = downloadedIds,
                     downloadProgress = downloadProgress,
@@ -273,6 +213,7 @@ fun OnlineScreen(
                     onClearSearch = { onQueryChange("") },
                     onLoadMore = onLoadMoreOnline,
                     onOpenYouTube = onOpenYouTube,
+                    onOpenMusicBrainz = onOpenMusicBrainz,
                     onOpenMdundo = onOpenMdundo,
                 )
             }

@@ -75,13 +75,14 @@ internal fun OnlineContent(
     onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenMusicBrainz: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     when {
         state.clientIdMissing -> OnlineMessageState(
             icon = Icons.Rounded.MusicOff,
-            title = "Deezer unavailable",
-            message = "Internet Search is unavailable in this build.",
+            title = "Internet Search unavailable",
+            message = "Online search is unavailable in this build.",
             colors = BrandColors.Sunset,
         )
         state.isLoading -> OnlineLoadingState()
@@ -98,9 +99,9 @@ internal fun OnlineContent(
             title = "No matching tracks",
             message = when (source) {
                 OnlineSource.DEEZER ->
-                    "No matching Deezer tracks found. Try another search or check YouTube or Mdundo below."
+                    "No matching online tracks found. Try another search or check the other search pages below."
                 OnlineSource.MUSICBRAINZ ->
-                    "No matching MusicBrainz recordings found. Try another search or check YouTube or Mdundo below."
+                    "No matching MusicBrainz recordings found. Try another search or check the other search pages below."
                 OnlineSource.MDUNDO ->
                     "No matching Mdundo songs found. Try another search or check YouTube below."
             },
@@ -111,6 +112,7 @@ internal fun OnlineContent(
                     query = query,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
+                    onOpenMusicBrainz = onOpenMusicBrainz,
                 )
             },
             colors = BrandColors.Lagoon,
@@ -153,6 +155,7 @@ internal fun OnlineContent(
             onLicenseClick = { url -> openExternalUrl(context, url) },
             onOpenYouTube = onOpenYouTube,
             onOpenMdundo = onOpenMdundo,
+            onOpenMusicBrainz = onOpenMusicBrainz,
         )
     }
 }
@@ -176,6 +179,7 @@ private fun OnlineTrackList(
     onLoadMore: () -> Unit = {},
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenMusicBrainz: ((String) -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -184,7 +188,11 @@ private fun OnlineTrackList(
     ) {
         item(key = "online-section") {
             SectionLabel(
-                title = if (query.isBlank()) "Popular on ${source.label}" else "Search results",
+                title = when {
+                    query.isNotBlank() -> "Search results"
+                    source == OnlineSource.DEEZER -> "Popular online"
+                    else -> "Popular on ${source.label}"
+                },
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
                 trailing = {
                     Text(
@@ -202,6 +210,7 @@ private fun OnlineTrackList(
                     query = query,
                     onOpenYouTube = onOpenYouTube,
                     onOpenMdundo = onOpenMdundo,
+                    onOpenMusicBrainz = onOpenMusicBrainz,
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
@@ -511,14 +520,16 @@ private fun OnlineYouTubeLinks(
     query: String,
     onOpenYouTube: (String, Boolean) -> Unit,
     onOpenMdundo: (String) -> Unit,
+    onOpenMusicBrainz: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val trimmedQuery = query.trim()
     if (trimmedQuery.isEmpty()) return
+    val openMusicBrainz = onOpenMusicBrainz
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "Not finding it here? Search inside the app on",
+            text = "Not finding it here? Try a dedicated site search:",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -547,6 +558,15 @@ private fun OnlineYouTubeLinks(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (openMusicBrainz != null) {
+                PillChip(
+                    label = "MusicBrainz",
+                    selected = false,
+                    icon = Icons.Rounded.Public,
+                    onClick = { openMusicBrainz(trimmedQuery) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             PillChip(
                 label = "Mdundo",
                 selected = false,

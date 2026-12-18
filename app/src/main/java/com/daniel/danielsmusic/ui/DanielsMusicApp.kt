@@ -48,7 +48,6 @@ fun DanielsMusicApp(
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
     val webSearchState by viewModel.webSearchState.collectAsStateWithLifecycle()
-    val onlineSource by viewModel.onlineSource.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
     val musicBrainzState by viewModel.musicBrainzState.collectAsStateWithLifecycle()
     val musicBrainzQuery by viewModel.musicBrainzQuery.collectAsStateWithLifecycle()
@@ -385,14 +384,12 @@ fun DanielsMusicApp(
             )
             MainTab.SEARCH -> OnlineScreen(
                 state = selectedOnlineState,
-                source = onlineSource,
                 query = onlineQuery,
                 downloadedIds = downloadedOnlineIds,
                 downloadProgress = onlineDownloadProgress,
                 playerState = playerState,
                 hasMoreOnline = onlineHasMore,
                 isLoadingMoreOnline = isLoadingMoreOnline,
-                onSourceChange = viewModel::setOnlineSource,
                 onQueryChange = viewModel::setOnlineQuery,
                 onSubmitSearch = viewModel::submitOnlineSearch,
                 onTrackClick = viewModel::playOnlineTrack,
