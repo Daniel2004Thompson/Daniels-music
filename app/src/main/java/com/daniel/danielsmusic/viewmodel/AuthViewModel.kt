@@ -82,7 +82,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(user = cachedUser, initialized = true) }
                 refreshStoredSession()
             } else {
-                _uiState.update { it.copy(initialized = true) }
+                // No saved account yet: make sign-in the first page on launch.
+                _uiState.update {
+                    it.copy(initialized = true, screen = AuthScreen.SIGN_IN)
+                }
             }
         }
     }
@@ -241,7 +244,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun signUp(name: String, email: String, password: String) {
+    fun signUp(
+        name: String,
+        email: String,
+        password: String,
+        confirmPassword: String,
+    ) {
         val state = _uiState.value
         if (state.isBusy) return
         if (!state.configured) {
@@ -256,6 +264,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             trimmedName.isEmpty() -> "Please enter your name."
             validateEmail(normalizedEmail) != null -> validateEmail(normalizedEmail)
             password.length < 8 -> "Password must be at least 8 characters long."
+            confirmPassword.isEmpty() -> "Please confirm your password."
+            password != confirmPassword -> "Passwords don't match."
             else -> null
         }
         if (validation != null) {

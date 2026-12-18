@@ -84,7 +84,7 @@ fun AccountScreen(
     onOpenForgotPassword: (String) -> Unit,
     onBackToAccount: () -> Unit,
     onBackToSignIn: () -> Unit,
-    onSignUp: (String, String, String) -> Unit,
+    onSignUp: (String, String, String, String) -> Unit,
     onSignIn: (String, String) -> Unit,
     onRequestEmailCode: (String) -> Unit,
     onVerifyOtp: (String) -> Unit,
@@ -97,6 +97,7 @@ fun AccountScreen(
     onRetrySync: () -> Unit,
     onRestoreAll: () -> Unit,
     onRestoreTrack: (SyncTrackRow) -> Unit,
+    onContinueOffline: (() -> Unit)? = null,
 ) {
     when (authState.screen) {
         AuthScreen.ACCOUNT -> AccountOverview(
@@ -121,6 +122,7 @@ fun AccountScreen(
             onOpenSignUp = onOpenSignUp,
             onOpenForgotPassword = onOpenForgotPassword,
             onClearError = onClearError,
+            onContinueOffline = onContinueOffline,
         )
         AuthScreen.SIGN_UP -> SignUpContent(
             authState = authState,
@@ -156,7 +158,7 @@ fun AccountScreen(
 @Composable
 private fun AccountTopBar(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     Row(
         modifier = Modifier
@@ -165,13 +167,17 @@ private fun AccountTopBar(
             .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlassIconButton(
-            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Back",
-            onClick = onBack,
-            size = 40.dp,
-        )
-        Spacer(Modifier.width(12.dp))
+        if (onBack != null) {
+            GlassIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack,
+                size = 40.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+        } else {
+            Spacer(Modifier.width(4.dp))
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
@@ -801,13 +807,19 @@ private fun AuthFormPage(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     AuroraBackground {
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { AccountTopBar(title = title, onBack = onBack) },
+            topBar = {
+                AccountTopBar(
+                    title = title,
+                    onBack = if (showBack) onBack else null,
+                )
+            },
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -834,13 +846,14 @@ private fun AuthFormPage(
 private fun SignUpContent(
     authState: AuthUiState,
     onBack: () -> Unit,
-    onSignUp: (String, String, String) -> Unit,
+    onSignUp: (String, String, String, String) -> Unit,
     onOpenSignIn: () -> Unit,
     onClearError: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val busy = authState.isBusy
     AuthFormPage(
@@ -917,10 +930,27 @@ private fun SignUpContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+            Spacer(Modifier.height(12.dp))
+            AuthTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    onClearError()
+                },
+                label = "Confirm password",
+                leadingIcon = Icons.Rounded.Lock,
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
+                visualTransformation = if (showPassword) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+            )
             Spacer(Modifier.height(16.dp))
             GradientButton(
                 text = if (busy) "Creating account..." else "Create account",
-                onClick = { onSignUp(name, email, password) },
+                onClick = { onSignUp(name, email, password, confirmPassword) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -951,6 +981,7 @@ private fun SignInContent(
     onOpenSignUp: () -> Unit,
     onOpenForgotPassword: (String) -> Unit,
     onClearError: () -> Unit,
+    onContinueOffline: (() -> Unit)? = null,
 ) {
     var useEmailCode by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf(authState.suggestedEmail.orEmpty()) }
@@ -961,6 +992,7 @@ private fun SignInContent(
         title = "Sign in",
         subtitle = "Sign in to sync your favorites, playlists, and downloads across devices.",
         onBack = onBack,
+        showBack = onContinueOffline == null,
     ) {
         StatusMessages(authState.errorMessage, authState.infoMessage)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1082,6 +1114,23 @@ private fun SignInContent(
             TextButton(onClick = onOpenSignUp, enabled = !busy) {
                 Text("Create account")
             }
+        }
+        if (onContinueOffline != null) {
+            Spacer(Modifier.height(2.dp))
+            TextButton(
+                onClick = onContinueOffline,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Continue without an account")
+            }
+            Text(
+                text = "Your local library still works offline. You can sign in later from the menu.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

@@ -99,6 +99,10 @@ fun DanielsMusicApp(
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    var authGatePassed by rememberSaveable { mutableStateOf(false) }
+    val startupAuthVisible = authState.configured &&
+        authState.user == null &&
+        !authGatePassed
     var showMusicBrainz by rememberSaveable { mutableStateOf(false) }
     var showYouTube by rememberSaveable { mutableStateOf(false) }
     var showMdundo by rememberSaveable { mutableStateOf(false) }
@@ -143,8 +147,8 @@ fun DanielsMusicApp(
 
     // Ask for audio access automatically on the first launch. If it is denied, the
     // permission screen stays visible with buttons to try again or open app settings.
-    LaunchedEffect(hasPermission) {
-        if (!hasPermission && !autoRequested) {
+    LaunchedEffect(hasPermission, startupAuthVisible) {
+        if (!hasPermission && !autoRequested && !startupAuthVisible) {
             autoRequested = true
             permissionLauncher.launch(audioPermission())
         }
@@ -165,6 +169,9 @@ fun DanielsMusicApp(
 
     LaunchedEffect(authState.user?.id, authState.sessionGeneration) {
         viewModel.onAuthStateChanged(authState.user, authState.sessionGeneration)
+        if (authState.user != null) {
+            authGatePassed = true
+        }
     }
 
     val syncStatusMessage = if (cloudSyncState.status == CloudSyncStatus.FAILED) {
@@ -173,17 +180,15 @@ fun DanielsMusicApp(
         null
     }
 
-    if (!hasPermission) {
-        PermissionScreen(
-            onRequestPermission = { permissionLauncher.launch(audioPermission()) },
-            onOpenSettings = { openAppSettings(context) },
-        )
-        return
-    }
-
-    if (showAccount) {
+    if (startupAuthVisible || showAccount) {
         BackHandler {
-            if (authState.screen != AuthScreen.ACCOUNT) {
+            if (startupAuthVisible) {
+                if (authState.screen == AuthScreen.SIGN_IN) {
+                    authGatePassed = true
+                } else {
+                    authViewModel.showSignIn()
+                }
+            } else if (authState.screen != AuthScreen.ACCOUNT) {
                 authViewModel.handleBack()
             } else {
                 showAccount = false
@@ -194,11 +199,21 @@ fun DanielsMusicApp(
             syncState = cloudSyncState,
             restoreState = restoreUiState,
             downloadedOnlineIds = downloadedOnlineIds,
-            onBack = { showAccount = false },
+            onBack = {
+                if (startupAuthVisible) {
+                    authGatePassed = true
+                } else {
+                    showAccount = false
+                }
+            },
             onOpenSignIn = authViewModel::showSignIn,
             onOpenSignUp = authViewModel::showSignUp,
             onOpenForgotPassword = authViewModel::showForgotPassword,
-            onBackToAccount = authViewModel::backToAccount,
+            onBackToAccount = if (startupAuthVisible) {
+                { authViewModel.showSignIn() }
+            } else {
+                authViewModel::backToAccount
+            },
             onBackToSignIn = authViewModel::backToSignIn,
             onSignUp = authViewModel::signUp,
             onSignIn = authViewModel::signIn,
@@ -213,8 +228,24 @@ fun DanielsMusicApp(
             onRetrySync = viewModel::retryCloudSync,
             onRestoreAll = viewModel::restoreAllSyncedDownloads,
             onRestoreTrack = viewModel::restoreSyncedDownload,
+            onContinueOffline = if (startupAuthVisible) {
+                { authGatePassed = true }
+            } else {
+                null
+            },
         )
-    } else if (showQueue) {
+        return
+    }
+
+    if (!hasPermission) {
+        PermissionScreen(
+            onRequestPermission = { permissionLauncher.launch(audioPermission()) },
+            onOpenSettings = { openAppSettings(context) },
+        )
+        return
+    }
+
+    if (showQueue) {
         BackHandler { showQueue = false }
         QueueScreen(
             state = playerState,
