@@ -34,7 +34,7 @@ import com.daniel.danielsmusic.player.PlayerUiState
 enum class MainTab(val label: String, val icon: ImageVector) {
     LIBRARY("Library", Icons.Rounded.LibraryMusic),
     PLAYLISTS("Playlists", Icons.Rounded.QueueMusic),
-    SEARCH("Music Search", Icons.Rounded.Public),
+    SEARCH("Internet", Icons.Rounded.Public),
     DOWNLOADS("Downloads", Icons.Rounded.Download),
 }
 

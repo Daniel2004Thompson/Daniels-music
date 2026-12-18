@@ -646,7 +646,7 @@ class MusicViewModel(application: Application) :
                 val message = if (error is NoInternetException) {
                     "No internet connection. Couldn't search online."
                 } else {
-                    "Couldn't search Daniels Music Search."
+                    "Couldn't search the internet."
                 }
                 _webSearchState.value = OnlineUiState(
                     tracks = emptyList(),
@@ -690,6 +690,12 @@ class MusicViewModel(application: Application) :
 
     fun openOnlineTracks() {
         ensureOnlineLoaded()
+    }
+
+    fun openOnlineSearch(query: String) {
+        _onlineQuery.value = query
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(query)
     }
 
     fun retryOnlineTracks() {

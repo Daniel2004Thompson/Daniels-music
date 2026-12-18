@@ -162,6 +162,7 @@ fun LibraryScreen(
                     syncStatusMessage = syncStatusMessage,
                     onOpenAccount = onOpenAccount,
                     onAddFolder = onAddFolder,
+                    onOpenOnline = onOpenOnline,
                 )
             },
             bottomBar = {
@@ -279,6 +280,7 @@ private fun LibraryHeader(
     syncStatusMessage: String?,
     onOpenAccount: () -> Unit,
     onAddFolder: () -> Unit,
+    onOpenOnline: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var settingsMenuExpanded by remember { mutableStateOf(false) }
@@ -487,6 +489,12 @@ private fun LibraryHeader(
                         },
                     )
                 }
+                PillChip(
+                    label = "Internet",
+                    selected = false,
+                    onClick = onOpenOnline,
+                    icon = Icons.Rounded.Public,
+                )
                 Spacer(Modifier.width(2.dp))
             }
 
@@ -564,7 +572,7 @@ private fun LibrarySearchResults(
     ) {
         item(key = "search-web-header") {
             SectionLabel(
-                title = "Daniels Music Search",
+                title = "Internet Search",
                 modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
                 trailing = {
                     if (!webState.isLoading && webState.tracks.isNotEmpty()) {
@@ -594,7 +602,7 @@ private fun LibrarySearchResults(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Searching Daniels Music Search...",
+                            text = "Searching the internet...",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
@@ -629,13 +637,13 @@ private fun LibrarySearchResults(
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "No matches on Daniels Music Search. Open it for more sources.",
+                            text = "No internet matches. Open Internet Search for more sources.",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
                         PillChip(
-                            label = "Daniels Music Search",
+                            label = "Internet Search",
                             selected = false,
                             icon = Icons.Rounded.Public,
                             onClick = onOpenOnline,

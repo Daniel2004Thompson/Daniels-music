@@ -81,13 +81,13 @@ internal fun OnlineContent(
         state.clientIdMissing -> OnlineMessageState(
             icon = Icons.Rounded.MusicOff,
             title = "Deezer unavailable",
-            message = "Daniels Music Search is unavailable in this build.",
+            message = "Internet Search is unavailable in this build.",
             colors = BrandColors.Sunset,
         )
         state.isLoading -> OnlineLoadingState()
         state.errorMessage != null -> OnlineMessageState(
             icon = Icons.Rounded.MusicOff,
-            title = "Couldn't load Daniels Music Search",
+            title = "Couldn't load Internet Search",
             message = state.errorMessage,
             actionLabel = "Try again",
             onAction = onRetry,
@@ -129,7 +129,7 @@ internal fun OnlineContent(
         )
         state.tracks.isEmpty() -> OnlineMessageState(
             icon = Icons.Rounded.Search,
-            title = "No tracks on Daniels Music Search",
+            title = "No tracks on Internet Search",
             message = "Nothing was found right now. Please try again in a moment.",
             actionLabel = "Refresh",
             onAction = onRetry,
@@ -499,7 +499,7 @@ private fun OnlineLoadingState() {
         )
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "Loading Daniels Music Search...",
+            text = "Loading Internet Search...",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

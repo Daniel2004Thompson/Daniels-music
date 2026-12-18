@@ -116,6 +116,14 @@ fun DanielsMusicApp(
         }
     }
 
+    val openInternetSearch: (String?) -> Unit = { searchQuery ->
+        val trimmedQuery = searchQuery?.trim().orEmpty()
+        if (trimmedQuery.isNotEmpty()) {
+            viewModel.openOnlineSearch(trimmedQuery)
+        }
+        selectTab(MainTab.SEARCH)
+    }
+
     val openYouTube: (String, Boolean) -> Unit = { query, musicOnly ->
         youtubeInitialQuery = query
         youtubeMusicMode = musicOnly
@@ -405,7 +413,7 @@ fun DanielsMusicApp(
                 syncStatusMessage = syncStatusMessage,
                 onTrackClick = viewModel::playDownloadedTrack,
                 onTogglePlayPause = viewModel::togglePlayPause,
-                onOpenOnline = { selectTab(MainTab.SEARCH) },
+                onOpenOnline = { openInternetSearch(null) },
                 onPrevious = viewModel::skipPrevious,
                 onNext = viewModel::skipNext,
                 onOpenNowPlaying = { showNowPlaying = true },
@@ -432,7 +440,7 @@ fun DanielsMusicApp(
                     authViewModel.openAccount()
                     showAccount = true
                 },
-                onOpenOnline = { selectTab(MainTab.SEARCH) },
+                onOpenOnline = { openInternetSearch(query) },
                 onQueryChange = viewModel::setQuery,
                 onOnlineTrackClick = viewModel::playOnlineTrack,
                 onDownloadOnlineTrack = viewModel::downloadOnlineTrack,

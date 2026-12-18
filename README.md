@@ -15,7 +15,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Daniels Music Search (online)** — search song titles and artists across the internet from the library or the dedicated Daniels Music Search page, with one-tap download buttons on results. Browse Deezer previews with album art, stream full songs from Mdundo, and download tracks into the Music library; downloads prefer full-length audio when available and fall back to previews.
+- **Internet Search (online)** — dedicated **Internet** category/tab and an **Internet** filter chip in the library for searching song titles and artists across online sites, with one-tap download buttons on results. Open it from the library search to carry your query across. Browse Deezer previews with album art, stream full songs from Mdundo, download tracks into the Music library, and jump to MusicBrainz, YouTube, or YouTube Music; downloads prefer full-length audio when available and fall back to previews.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Mdundo** — search Mdundo in a dedicated page, stream full songs inside Daniels Music with the main player, and download them to your Music library with the download button.
 - **Sharing** — send any song to another app with a single tap.
@@ -23,7 +23,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Sleep timer** — automatically pauses playback after 5, 10, 15, 30, or 60 minutes, with a smooth 10-second volume fade-out.
 - **Background playback** — Media3 `MediaSessionService` keeps music playing with notification and lock screen controls, plus embedded artwork.
 - **Now Playing screen** — blurred artwork backdrop, swipe left/right to change tracks, favorite toggle, queue access, and full playback controls.
-- **Bottom navigation** — 4-tab bar for Library, Playlists, Daniels Music Search, and Downloads, with the mini player docked above it.
+- **Bottom navigation** — 4-tab bar for Library, Playlists, Internet, and Downloads, with the mini player docked above it.
 - **Mini player** — docked progress bar with previous, play/pause, and next controls at the bottom of the library and other screens.
 - **Themes** — system / dark / light modes plus Material You dynamic color on Android 12+.
 - **Professional app icon** — gradient adaptive icon with safe-zone artwork, legacy PNG fallbacks, Android 13 themed/monochrome icon, and a branded aurora splash screen (system splash on Android 12+ plus a matching animated in-app splash on every version).

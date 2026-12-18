@@ -45,8 +45,8 @@ import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * Full-screen online streaming page for Deezer previews. Tracks can be streamed with the
- * visible play button; full songs are not available from the public Deezer API.
+ * Full-screen internet search page for online music sites. Search results can be streamed
+ * and downloaded into the local Music library.
  */
 @Composable
 fun OnlineScreen(
@@ -91,7 +91,7 @@ fun OnlineScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Daniels Music Search",
+                                text = "Internet Search",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.onBackground,
@@ -99,7 +99,7 @@ fun OnlineScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Search songs and download from the internet, or open MusicBrainz, YouTube and Mdundo",
+                                text = "Search songs and download from online sites, or open MusicBrainz, YouTube and Mdundo",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -117,7 +117,7 @@ fun OnlineScreen(
 
                         GlassIconButton(
                             icon = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh Daniels Music Search",
+                            contentDescription = "Refresh Internet Search",
                             onClick = onRetry,
                         )
                     }
