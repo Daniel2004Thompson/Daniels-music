@@ -698,6 +698,11 @@ class MusicViewModel(application: Application) :
         loadOnlineTracks(query)
     }
 
+    fun submitOnlineSearch() {
+        onlineSearchJob?.cancel()
+        loadOnlineTracks(_onlineQuery.value)
+    }
+
     fun retryOnlineTracks() {
         onlineSearchJob?.cancel()
         loadOnlineTracks(_onlineQuery.value, forceRefresh = true)
@@ -1177,11 +1182,38 @@ class MusicViewModel(application: Application) :
                     )
                 }
             } else {
+                if (trimmedQuery.isNotEmpty() && error !is NoInternetException) {
+                    val fallbackItems = searchMusicBrainzFallback(trimmedQuery, forceRefresh)
+                    if (!isActive ||
+                        requestVersion != onlineRequestVersion ||
+                        _onlineQuery.value.trim() != trimmedQuery
+                    ) {
+                        return@launch
+                    }
+                    if (fallbackItems.isNotEmpty()) {
+                        nextOnlinePageUrl = null
+                        _onlineHasMore.value = false
+                        cacheOnlineSearch(
+                            cacheKey,
+                            CachedOnlineSearch(items = fallbackItems, nextUrl = null),
+                        )
+                        _onlineState.update { state ->
+                            state.copy(
+                                tracks = fallbackItems,
+                                isLoading = false,
+                                errorMessage = null,
+                                clientIdMissing = false,
+                                hasLoaded = true,
+                            )
+                        }
+                        return@launch
+                    }
+                }
                 Log.e("DanielsMusicOnline", "Failed to load Deezer tracks", error)
                 val baseMessage = when (error) {
                     is NoInternetException ->
                         "No internet connection. Check your connection and try again."
-                    else -> "Couldn't load Deezer tracks. Please try again."
+                    else -> "Couldn't search online tracks. Please try again."
                 }
                 val detail = error?.message?.takeIf { message ->
                     error !is NoInternetException && message.isNotBlank()

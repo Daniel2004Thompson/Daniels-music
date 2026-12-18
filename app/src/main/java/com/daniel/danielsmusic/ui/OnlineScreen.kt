@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -36,7 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.daniel.danielsmusic.data.OnlineSource
@@ -60,6 +64,7 @@ fun OnlineScreen(
     isLoadingMoreOnline: Boolean,
     onSourceChange: (OnlineSource) -> Unit,
     onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
     onTrackClick: (OnlineTrack) -> Unit,
     onTogglePlayPause: () -> Unit,
     onDownload: (OnlineTrack) -> Unit,
@@ -74,6 +79,11 @@ fun OnlineScreen(
     onSelectTab: (MainTab) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val submitSearch: () -> Unit = {
+        focusManager.clearFocus()
+        onSubmitSearch()
+    }
 
     AuroraBackground {
         Scaffold(
@@ -141,21 +151,30 @@ fun OnlineScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                         },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { onQueryChange("") }) {
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (query.isNotEmpty()) {
+                                    IconButton(onClick = { onQueryChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search",
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = submitSearch) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search the internet",
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                        } else {
-                            null
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.72f),
                             unfocusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.52f),

@@ -394,6 +394,7 @@ fun DanielsMusicApp(
                 isLoadingMoreOnline = isLoadingMoreOnline,
                 onSourceChange = viewModel::setOnlineSource,
                 onQueryChange = viewModel::setOnlineQuery,
+                onSubmitSearch = viewModel::submitOnlineSearch,
                 onTrackClick = viewModel::playOnlineTrack,
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onDownload = viewModel::downloadOnlineTrack,
