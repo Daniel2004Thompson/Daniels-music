@@ -25,6 +25,7 @@ data class VerifyEmailOutcome(
 enum class OtpType(val apiValue: String) {
     EMAIL_VERIFICATION("email-verification"),
     SIGN_IN("sign-in"),
+    FORGET_PASSWORD("forget-password"),
 }
 
 /**

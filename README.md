@@ -9,7 +9,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
-- **Account & cloud sync** — optional Neon Managed Better Auth account with email/password sign-up, verification-code email checks, password sign-in, and “Email me a code” sign-in. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, so offline and signed-out use keep working.
+- **Account & cloud sync** — optional Neon Managed Better Auth account with email/password sign-up, verification-code email checks, password sign-in, “Email me a code” sign-in, and password reset with a 6-digit email code. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, so offline and signed-out use keep working.
 - **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
@@ -72,7 +72,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
 │   ├── SplashScreen.kt          # Animated aurora launch screen
 │   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
-│   ├── AccountScreen.kt         # Account, email verification, restore library
+│   ├── AccountScreen.kt         # Account, email verification, password reset, restore library
 │   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
 │   ├── QueueScreen.kt           # Up Next queue with reorder/remove
 │   ├── PlaylistsScreen.kt       # Playlist list, create/rename/delete
@@ -86,7 +86,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   └── Theme.kt                 # Dark/light Material 3 + dynamic color
 └── viewmodel/
     ├── MusicViewModel.kt        # Library, playback, sync bridge, restore
-    └── AuthViewModel.kt         # Account and verification UI state
+    └── AuthViewModel.kt         # Account, verification, and password reset UI state
 ```
 
 ## App icon
@@ -126,5 +126,7 @@ Builds read these environment variables into `BuildConfig` and never commit thei
 | `NEON_DATA_API_URL` | Cloud sync | Neon Data API REST URL; `/rest/v1` is appended when omitted. The endpoint must have Managed Better Auth JWTs enabled. |
 
 Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. If a value is missing or invalid, the app shows a configuration message in Account and continues to work offline/signed out.
+
+Email verification and password reset use Managed Better Auth's Email OTP endpoints, so enable **Sign-in with Email** in Neon. If new accounts must verify their address, enable **Verify at Sign-up** and choose the **Verification code** method.
 
 Cloud sync expects `favorites(track_id, title, artist)`, `downloads(track_id, title, artist)`, `playlists(id, name)`, and `playlist_tracks(playlist_id, track_id, title, artist, position)` tables in Neon. The Android client never sends `user_id`; configure row-level security on those tables so each signed-in user can only read and write their own rows.

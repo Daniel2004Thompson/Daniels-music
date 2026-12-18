@@ -81,12 +81,17 @@ fun AccountScreen(
     onBack: () -> Unit,
     onOpenSignIn: () -> Unit,
     onOpenSignUp: () -> Unit,
+    onOpenForgotPassword: (String) -> Unit,
     onBackToAccount: () -> Unit,
+    onBackToSignIn: () -> Unit,
     onSignUp: (String, String, String) -> Unit,
     onSignIn: (String, String) -> Unit,
     onRequestEmailCode: (String) -> Unit,
     onVerifyOtp: (String) -> Unit,
     onResendOtp: () -> Unit,
+    onRequestPasswordReset: (String) -> Unit,
+    onResendPasswordResetOtp: () -> Unit,
+    onResetPassword: (String, String, String) -> Unit,
     onClearError: () -> Unit,
     onSignOut: () -> Unit,
     onRetrySync: () -> Unit,
@@ -114,6 +119,7 @@ fun AccountScreen(
             onSignIn = onSignIn,
             onRequestEmailCode = onRequestEmailCode,
             onOpenSignUp = onOpenSignUp,
+            onOpenForgotPassword = onOpenForgotPassword,
             onClearError = onClearError,
         )
         AuthScreen.SIGN_UP -> SignUpContent(
@@ -128,6 +134,20 @@ fun AccountScreen(
             onBack = onBackToAccount,
             onVerifyOtp = onVerifyOtp,
             onResendOtp = onResendOtp,
+            onClearError = onClearError,
+        )
+        AuthScreen.FORGOT_PASSWORD -> ForgotPasswordContent(
+            authState = authState,
+            onBack = onBackToSignIn,
+            onRequestPasswordReset = onRequestPasswordReset,
+            onClearError = onClearError,
+        )
+        AuthScreen.RESET_PASSWORD -> ResetPasswordContent(
+            authState = authState,
+            onBack = onBackToSignIn,
+            onResendPasswordResetOtp = onResendPasswordResetOtp,
+            onResetPassword = onResetPassword,
+            onUseDifferentEmail = { onOpenForgotPassword("") },
             onClearError = onClearError,
         )
     }
@@ -923,10 +943,11 @@ private fun SignInContent(
     onSignIn: (String, String) -> Unit,
     onRequestEmailCode: (String) -> Unit,
     onOpenSignUp: () -> Unit,
+    onOpenForgotPassword: (String) -> Unit,
     onClearError: () -> Unit,
 ) {
     var useEmailCode by rememberSaveable { mutableStateOf(false) }
-    var email by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(authState.suggestedEmail.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val busy = authState.isBusy
@@ -1025,6 +1046,14 @@ private fun SignInContent(
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { onOpenForgotPassword(email) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Forgot password?")
+                }
             }
         }
         if (useEmailCode) {
@@ -1129,6 +1158,200 @@ private fun VerifyCodeContent(
         }
         TextButton(
             onClick = onBack,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Use a different email")
+        }
+    }
+}
+
+@Composable
+private fun ForgotPasswordContent(
+    authState: AuthUiState,
+    onBack: () -> Unit,
+    onRequestPasswordReset: (String) -> Unit,
+    onClearError: () -> Unit,
+) {
+    var email by rememberSaveable { mutableStateOf(authState.suggestedEmail.orEmpty()) }
+    val busy = authState.isBusy
+    AuthFormPage(
+        title = "Reset password",
+        subtitle = "Enter your account email and we'll send a 6-digit code to reset your password.",
+        onBack = onBack,
+    ) {
+        StatusMessages(authState.errorMessage, authState.infoMessage)
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(18.dp),
+        ) {
+            AuthTextField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    onClearError()
+                },
+                label = "Email",
+                leadingIcon = Icons.Rounded.Email,
+                keyboardType = KeyboardType.Email,
+                enabled = !busy,
+            )
+            Spacer(Modifier.height(16.dp))
+            GradientButton(
+                text = if (busy) "Sending code..." else "Send reset code",
+                onClick = { onRequestPasswordReset(email) },
+                enabled = !busy,
+                icon = Icons.Rounded.Email,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(
+            text = "If an account exists for that email, you'll receive a 6-digit code. " +
+                "The code expires after 5 minutes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onBack,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Back to sign in")
+        }
+    }
+}
+
+@Composable
+private fun ResetPasswordContent(
+    authState: AuthUiState,
+    onBack: () -> Unit,
+    onResendPasswordResetOtp: () -> Unit,
+    onResetPassword: (String, String, String) -> Unit,
+    onUseDifferentEmail: () -> Unit,
+    onClearError: () -> Unit,
+) {
+    var code by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
+    val pending = authState.pendingPasswordReset
+    val busy = authState.isBusy
+    val passwordTransformation = if (showPassword) {
+        VisualTransformation.None
+    } else {
+        PasswordVisualTransformation()
+    }
+    AuthFormPage(
+        title = "Choose a new password",
+        subtitle = "Enter the 6-digit code sent to ${pending?.email ?: "your email"} and choose a new password.",
+        onBack = onBack,
+    ) {
+        StatusMessages(authState.errorMessage, authState.infoMessage)
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(18.dp),
+        ) {
+            AuthTextField(
+                value = code,
+                onValueChange = { raw ->
+                    code = raw.filter { char -> char.isDigit() }.take(6)
+                    onClearError()
+                },
+                label = "6-digit reset code",
+                leadingIcon = Icons.Rounded.Lock,
+                keyboardType = KeyboardType.NumberPassword,
+                enabled = !busy,
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    letterSpacing = 8.sp,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+            Spacer(Modifier.height(12.dp))
+            AuthTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    onClearError()
+                },
+                label = "New password",
+                leadingIcon = Icons.Rounded.Lock,
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
+                visualTransformation = passwordTransformation,
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) {
+                                Icons.Rounded.VisibilityOff
+                            } else {
+                                Icons.Rounded.Visibility
+                            },
+                            contentDescription = if (showPassword) {
+                                "Hide password"
+                            } else {
+                                "Show password"
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Use at least 8 characters.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            AuthTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    onClearError()
+                },
+                label = "Confirm new password",
+                leadingIcon = Icons.Rounded.Lock,
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
+                visualTransformation = passwordTransformation,
+            )
+            Spacer(Modifier.height(16.dp))
+            GradientButton(
+                text = if (busy) "Updating password..." else "Update password",
+                onClick = { onResetPassword(code, password, confirmPassword) },
+                enabled = !busy && pending != null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = onResendPasswordResetOtp,
+                enabled = !busy && pending != null && authState.cooldownSeconds == 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (authState.cooldownSeconds > 0) {
+                        "Resend code in ${authState.cooldownSeconds}s"
+                    } else {
+                        "Resend code"
+                    },
+                )
+            }
+        }
+        if (pending == null) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Text(
+                    text = "Reset details are no longer available. Start again from sign in.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        TextButton(
+            onClick = onUseDifferentEmail,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) {

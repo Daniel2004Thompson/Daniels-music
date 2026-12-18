@@ -184,7 +184,7 @@ fun DanielsMusicApp(
     if (showAccount) {
         BackHandler {
             if (authState.screen != AuthScreen.ACCOUNT) {
-                authViewModel.backToAccount()
+                authViewModel.handleBack()
             } else {
                 showAccount = false
             }
@@ -197,12 +197,17 @@ fun DanielsMusicApp(
             onBack = { showAccount = false },
             onOpenSignIn = authViewModel::showSignIn,
             onOpenSignUp = authViewModel::showSignUp,
+            onOpenForgotPassword = authViewModel::showForgotPassword,
             onBackToAccount = authViewModel::backToAccount,
+            onBackToSignIn = authViewModel::backToSignIn,
             onSignUp = authViewModel::signUp,
             onSignIn = authViewModel::signIn,
             onRequestEmailCode = authViewModel::requestEmailSignInCode,
             onVerifyOtp = authViewModel::verifyOtp,
             onResendOtp = authViewModel::resendOtp,
+            onRequestPasswordReset = authViewModel::requestPasswordReset,
+            onResendPasswordResetOtp = authViewModel::resendPasswordResetOtp,
+            onResetPassword = authViewModel::resetPassword,
             onClearError = authViewModel::clearError,
             onSignOut = authViewModel::signOut,
             onRetrySync = viewModel::retryCloudSync,

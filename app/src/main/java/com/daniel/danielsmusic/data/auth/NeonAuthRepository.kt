@@ -173,6 +173,27 @@ class NeonAuthRepository private constructor(context: Context) {
         VerifyEmailOutcome(user = user, signedIn = signedIn)
     }
 
+    suspend fun requestPasswordResetOtp(email: String): Result<Unit> =
+        sendVerificationOtp(email, OtpType.FORGET_PASSWORD)
+
+    suspend fun resetPasswordWithOtp(
+        email: String,
+        otp: String,
+        newPassword: String,
+    ): Result<Unit> = runAuthCall {
+        val body = JSONObject()
+            .put("email", email.trim().lowercase(Locale.ROOT))
+            .put("otp", otp.trim())
+            .put("password", newPassword)
+        send(
+            method = "POST",
+            path = "/email-otp/reset-password",
+            body = body,
+            withCookies = false,
+        )
+        Unit
+    }
+
     suspend fun signInWithEmailOtp(
         email: String,
         otp: String,
@@ -506,7 +527,7 @@ class NeonAuthRepository private constructor(context: Context) {
         "OTP_EXPIRED" ->
             "That code has expired. Tap Resend to get a new code."
         "TOO_MANY_ATTEMPTS" ->
-            "Too many attempts. Please wait a moment and try again."
+            "Too many attempts. Please wait a moment, then request a new code."
         "EMAIL_ALREADY_VERIFIED" ->
             "This email is already verified. You can sign in."
         "INVALID_TOKEN", "TOKEN_EXPIRED" ->
@@ -515,6 +536,10 @@ class NeonAuthRepository private constructor(context: Context) {
             "This app isn't allowed to sign in with the current account configuration."
         "EMAIL_PASSWORD_SIGN_UP_DISABLED" ->
             "Account sign-up is disabled for this app."
+        "EMAIL_PASSWORD_SIGN_IN_DISABLED" ->
+            "Password sign-in isn't available for this app."
+        "PASSWORD_RESET_DISABLED" ->
+            "Password reset isn't available for this app."
         "FAILED_TO_CREATE_SESSION" ->
             "Couldn't start a session. Please try again."
         else -> {
@@ -525,7 +550,7 @@ class NeonAuthRepository private constructor(context: Context) {
                 "not verified" in lowerMessage ->
                     "Please verify your email before signing in."
                 "too many" in lowerMessage ->
-                    "Too many attempts. Please wait a moment and try again."
+                    "Too many attempts. Please wait a moment, then request a new code."
                 "expired" in lowerMessage &&
                     ("otp" in lowerMessage || "code" in lowerMessage) ->
                     "That code has expired. Tap Resend to get a new code."
@@ -535,7 +560,7 @@ class NeonAuthRepository private constructor(context: Context) {
                 "password" in lowerMessage && "incorrect" in lowerMessage ->
                     "Incorrect email or password. Please try again."
                 else -> when (httpStatus) {
-                    429 -> "Too many attempts. Please wait a moment and try again."
+                    429 -> "Too many attempts. Please wait a moment, then request a new code."
                     401, 403 -> "Couldn't sign in with those details. Please try again."
                     else -> serverMessage?.takeIf { it.isNotBlank() }
                         ?: "Something went wrong. Please try again."

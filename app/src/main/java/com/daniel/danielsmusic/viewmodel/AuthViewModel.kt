@@ -23,6 +23,8 @@ enum class AuthScreen {
     SIGN_UP,
     VERIFY_EMAIL,
     VERIFY_SIGN_IN_OTP,
+    FORGOT_PASSWORD,
+    RESET_PASSWORD,
 }
 
 data class PendingVerification(
@@ -31,6 +33,10 @@ data class PendingVerification(
     /** Kept transiently in memory only so verification can finish with an automatic sign-in. */
     val password: String? = null,
     val name: String? = null,
+)
+
+data class PendingPasswordReset(
+    val email: String,
 )
 
 data class AuthUiState(
@@ -42,7 +48,10 @@ data class AuthUiState(
     val errorMessage: String? = null,
     val infoMessage: String? = null,
     val pendingVerification: PendingVerification? = null,
+    val pendingPasswordReset: PendingPasswordReset? = null,
     val cooldownSeconds: Int = 0,
+    /** Prefills the email field after a password reset or when moving to recovery. */
+    val suggestedEmail: String? = null,
     /** Incremented only on a fresh sign-in, so app-start session restore does not re-push. */
     val sessionGeneration: Int = 0,
 )
@@ -121,7 +130,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = null,
                 pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = null,
             )
         }
     }
@@ -135,7 +146,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = null,
                 pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = null,
             )
         }
     }
@@ -149,6 +162,44 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = null,
                 pendingVerification = null,
+                pendingPasswordReset = null,
+                cooldownSeconds = 0,
+            )
+        }
+    }
+
+    fun showForgotPassword(email: String) {
+        if (_uiState.value.isBusy) return
+        cancelCooldown()
+        authJob?.cancel()
+        authJob = null
+        val suggested = email.trim().takeIf { it.isNotEmpty() }
+        _uiState.update { state ->
+            state.copy(
+                screen = AuthScreen.FORGOT_PASSWORD,
+                isBusy = false,
+                errorMessage = null,
+                infoMessage = null,
+                pendingVerification = null,
+                pendingPasswordReset = null,
+                cooldownSeconds = 0,
+                suggestedEmail = suggested,
+            )
+        }
+    }
+
+    fun backToSignIn() {
+        cancelCooldown()
+        authJob?.cancel()
+        authJob = null
+        _uiState.update { state ->
+            state.copy(
+                screen = AuthScreen.SIGN_IN,
+                isBusy = false,
+                errorMessage = null,
+                infoMessage = null,
+                pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
             )
         }
@@ -165,8 +216,22 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = null,
                 pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = null,
             )
+        }
+    }
+
+    fun handleBack() {
+        when (_uiState.value.screen) {
+            AuthScreen.ACCOUNT -> Unit
+            AuthScreen.SIGN_IN,
+            AuthScreen.SIGN_UP,
+            AuthScreen.VERIFY_EMAIL,
+            AuthScreen.VERIFY_SIGN_IN_OTP -> backToAccount()
+            AuthScreen.FORGOT_PASSWORD,
+            AuthScreen.RESET_PASSWORD -> backToSignIn()
         }
     }
 
@@ -223,7 +288,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         errorMessage = null,
                         infoMessage = "Email verified. Please sign in to continue.",
                         pendingVerification = null,
+                        pendingPasswordReset = null,
                         cooldownSeconds = 0,
+                        suggestedEmail = normalizedEmail,
                     )
                 }
                 return@launch
@@ -333,6 +400,141 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     isBusy = false,
                     errorMessage = errorMessageFor(sendResult.exceptionOrNull()),
                 )
+            }
+        }
+    }
+
+    fun requestPasswordReset(email: String) {
+        val state = _uiState.value
+        if (state.isBusy) return
+        if (!state.configured) {
+            _uiState.update {
+                it.copy(errorMessage = "Account sign-in isn't configured in this build.")
+            }
+            return
+        }
+        val normalizedEmail = email.trim().lowercase(Locale.ROOT)
+        val validation = validateEmail(normalizedEmail)
+        if (validation != null) {
+            _uiState.update { it.copy(errorMessage = validation, infoMessage = null) }
+            return
+        }
+
+        _uiState.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
+        authJob = viewModelScope.launch {
+            val result = repository.requestPasswordResetOtp(normalizedEmail)
+            if (result.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        screen = AuthScreen.RESET_PASSWORD,
+                        errorMessage = null,
+                        infoMessage = "If an account exists for $normalizedEmail, we sent a " +
+                            "6-digit reset code.",
+                        pendingVerification = null,
+                        pendingPasswordReset = PendingPasswordReset(normalizedEmail),
+                        cooldownSeconds = 60,
+                        suggestedEmail = normalizedEmail,
+                    )
+                }
+                startCooldown(60)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = errorMessageFor(result.exceptionOrNull()),
+                    )
+                }
+            }
+        }
+    }
+
+    fun resendPasswordResetOtp() {
+        val state = _uiState.value
+        if (state.isBusy || state.cooldownSeconds > 0) return
+        val pending = state.pendingPasswordReset ?: return
+        _uiState.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
+        authJob = viewModelScope.launch {
+            val result = repository.requestPasswordResetOtp(pending.email)
+            if (result.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = null,
+                        infoMessage = "If an account exists for ${pending.email}, we sent a new " +
+                            "6-digit reset code.",
+                        cooldownSeconds = 60,
+                    )
+                }
+                startCooldown(60)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = errorMessageFor(result.exceptionOrNull()),
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetPassword(otp: String, newPassword: String, confirmPassword: String) {
+        val state = _uiState.value
+        if (state.isBusy) return
+        val pending = state.pendingPasswordReset
+        if (pending == null) {
+            _uiState.update {
+                it.copy(
+                    screen = AuthScreen.FORGOT_PASSWORD,
+                    isBusy = false,
+                    errorMessage = "Enter your email to start a new password reset.",
+                    infoMessage = null,
+                    cooldownSeconds = 0,
+                )
+            }
+            return
+        }
+        val trimmedCode = otp.trim()
+        val validation = when {
+            trimmedCode.length != 6 || !trimmedCode.all { it.isDigit() } ->
+                "Enter the 6-digit code from your email."
+            newPassword.length < 8 -> "Password must be at least 8 characters long."
+            newPassword != confirmPassword -> "Passwords don't match."
+            else -> null
+        }
+        if (validation != null) {
+            _uiState.update { it.copy(errorMessage = validation, infoMessage = null) }
+            return
+        }
+
+        _uiState.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
+        authJob = viewModelScope.launch {
+            val result = repository.resetPasswordWithOtp(
+                email = pending.email,
+                otp = trimmedCode,
+                newPassword = newPassword,
+            )
+            if (result.isSuccess) {
+                cancelCooldown()
+                _uiState.update {
+                    it.copy(
+                        screen = AuthScreen.SIGN_IN,
+                        isBusy = false,
+                        errorMessage = null,
+                        infoMessage = "Password updated. Sign in with your new password.",
+                        pendingVerification = null,
+                        pendingPasswordReset = null,
+                        cooldownSeconds = 0,
+                        suggestedEmail = pending.email,
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = errorMessageFor(result.exceptionOrNull()),
+                    )
+                }
             }
         }
     }
@@ -458,7 +660,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         isBusy = false,
                         screen = AuthScreen.SIGN_IN,
                         pendingVerification = null,
+                        pendingPasswordReset = null,
                         cooldownSeconds = 0,
+                        suggestedEmail = pending.email,
                         infoMessage = "Email verified. Please sign in to continue.",
                         errorMessage = if (error is AuthException && error.isNetwork) {
                             error.message
@@ -474,7 +678,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         isBusy = false,
                         screen = AuthScreen.SIGN_IN,
                         pendingVerification = null,
+                        pendingPasswordReset = null,
                         cooldownSeconds = 0,
+                        suggestedEmail = pending.email,
                         errorMessage = null,
                         infoMessage = "Email verified. Please sign in to continue.",
                     )
@@ -529,7 +735,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = "You're signed out. Your local library is still available.",
                 pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = null,
             )
         }
         if (detachedSession != null) {
@@ -551,7 +759,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null,
                 infoMessage = null,
                 pendingVerification = null,
+                pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = null,
                 sessionGeneration = state.sessionGeneration + 1,
             )
         }
@@ -566,8 +776,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 delay(1_000L)
                 remaining -= 1
                 _uiState.update { state ->
-                    if (state.pendingVerification == null) state
-                    else state.copy(cooldownSeconds = remaining)
+                    if (state.pendingVerification == null &&
+                        state.pendingPasswordReset == null
+                    ) {
+                        state
+                    } else {
+                        state.copy(cooldownSeconds = remaining)
+                    }
                 }
             }
         }
