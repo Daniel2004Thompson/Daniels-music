@@ -202,6 +202,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         cancelCooldown()
         authJob?.cancel()
         authJob = null
+        val suggested = _uiState.value.pendingVerification?.email
+            ?: _uiState.value.pendingPasswordReset?.email
+            ?: _uiState.value.suggestedEmail
         _uiState.update { state ->
             state.copy(
                 screen = AuthScreen.SIGN_IN,
@@ -211,6 +214,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 pendingVerification = null,
                 pendingPasswordReset = null,
                 cooldownSeconds = 0,
+                suggestedEmail = suggested,
             )
         }
     }
@@ -238,8 +242,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             AuthScreen.ACCOUNT -> Unit
             AuthScreen.SIGN_IN,
             AuthScreen.SIGN_UP,
-            AuthScreen.VERIFY_EMAIL,
-            AuthScreen.VERIFY_SIGN_IN_OTP -> backToAccount()
+            AuthScreen.VERIFY_EMAIL -> backToAccount()
+            AuthScreen.VERIFY_SIGN_IN_OTP -> backToSignIn()
             AuthScreen.FORGOT_PASSWORD,
             AuthScreen.RESET_PASSWORD -> backToSignIn()
         }
@@ -358,27 +362,61 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
         authJob = viewModelScope.launch {
-            val result = repository.signInWithPassword(normalizedEmail, password)
-            val user = result.getOrNull()
-            if (user != null) {
-                handleSignedIn(user)
-                return@launch
-            }
-            val error = result.exceptionOrNull()
-            if (error is AuthException &&
-                (
-                    error.code == "EMAIL_NOT_VERIFIED" ||
-                        error.message.contains("verify your email", ignoreCase = true)
+            val passwordResult = repository.verifyPasswordForSignInCode(
+                email = normalizedEmail,
+                password = password,
+            )
+            if (passwordResult.isFailure) {
+                val error = passwordResult.exceptionOrNull()
+                if (error is AuthException &&
+                    (
+                        error.code == "EMAIL_NOT_VERIFIED" ||
+                            error.message.contains("verify your email", ignoreCase = true)
+                        )
+                ) {
+                    openVerificationAfterPasswordSignIn(normalizedEmail, password)
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = errorMessageFor(error),
                     )
-            ) {
-                openVerificationAfterPasswordSignIn(normalizedEmail, password)
+                }
                 return@launch
             }
-            _uiState.update {
-                it.copy(
-                    isBusy = false,
-                    errorMessage = errorMessageFor(error),
-                )
+
+            // The password is valid. Require the emailed code before keeping a
+            // session, matching the sign-up verification flow.
+            val sendResult = repository.sendVerificationOtp(
+                email = normalizedEmail,
+                type = OtpType.SIGN_IN,
+            )
+            if (sendResult.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        screen = AuthScreen.VERIFY_SIGN_IN_OTP,
+                        errorMessage = null,
+                        infoMessage = "Password confirmed. We sent a 6-digit sign-in code to " +
+                            normalizedEmail + ".",
+                        pendingVerification = PendingVerification(
+                            email = normalizedEmail,
+                            purpose = OtpType.SIGN_IN,
+                        ),
+                        pendingPasswordReset = null,
+                        cooldownSeconds = 60,
+                        suggestedEmail = normalizedEmail,
+                    )
+                }
+                startCooldown(60)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        errorMessage = errorMessageFor(sendResult.exceptionOrNull()),
+                    )
+                }
             }
         }
     }
@@ -589,7 +627,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             email = normalizedEmail,
                             purpose = OtpType.SIGN_IN,
                         ),
+                        pendingPasswordReset = null,
                         cooldownSeconds = 60,
+                        suggestedEmail = normalizedEmail,
                     )
                 }
                 startCooldown(60)

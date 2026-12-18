@@ -131,9 +131,16 @@ fun AccountScreen(
             onOpenSignIn = onOpenSignIn,
             onClearError = onClearError,
         )
-        AuthScreen.VERIFY_EMAIL, AuthScreen.VERIFY_SIGN_IN_OTP -> VerifyCodeContent(
+        AuthScreen.VERIFY_EMAIL -> VerifyCodeContent(
             authState = authState,
             onBack = onBackToAccount,
+            onVerifyOtp = onVerifyOtp,
+            onResendOtp = onResendOtp,
+            onClearError = onClearError,
+        )
+        AuthScreen.VERIFY_SIGN_IN_OTP -> VerifyCodeContent(
+            authState = authState,
+            onBack = onBackToSignIn,
             onVerifyOtp = onVerifyOtp,
             onResendOtp = onResendOtp,
             onClearError = onClearError,
@@ -989,7 +996,11 @@ private fun SignInContent(
     val busy = authState.isBusy
     AuthFormPage(
         title = "Sign in",
-        subtitle = "Sign in to continue to Daniels Music and sync your favorites, playlists, and downloads across devices.",
+        subtitle = if (useEmailCode) {
+            "Enter your email and we'll send a 6-digit code to sign in."
+        } else {
+            "Sign in with your password, then confirm the 6-digit code we email you."
+        },
         onBack = onBack,
         showBack = showBack,
     ) {
@@ -1078,7 +1089,7 @@ private fun SignInContent(
                 )
             } else {
                 GradientButton(
-                    text = if (busy) "Signing in..." else "Sign in",
+                    text = if (busy) "Checking password..." else "Continue",
                     onClick = { onSignIn(email, password) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
@@ -1093,13 +1104,15 @@ private fun SignInContent(
                 }
             }
         }
-        if (useEmailCode) {
-            Text(
-                text = "We'll email you a 6-digit code. No password needed.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = if (useEmailCode) {
+                "We'll email you a 6-digit code. No password needed."
+            } else {
+                "For your security, we'll email a 6-digit code after checking your password."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,

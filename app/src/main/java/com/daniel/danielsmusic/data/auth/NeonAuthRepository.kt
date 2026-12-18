@@ -124,6 +124,62 @@ class NeonAuthRepository private constructor(context: Context) {
         user
     }
 
+    /**
+     * Checks an email/password pair without keeping the session it creates.
+     *
+     * Password sign-in is confirmed with an emailed code, so the temporary session
+     * from /sign-in/email is revoked before the code is requested. The app only
+     * keeps a session after /sign-in/email-otp succeeds.
+     */
+    suspend fun verifyPasswordForSignInCode(
+        email: String,
+        password: String,
+    ): Result<AuthUser> = runAuthCall {
+        val body = JSONObject()
+            .put("email", email.trim().lowercase(Locale.ROOT))
+            .put("password", password)
+        val response = send(
+            method = "POST",
+            path = "/sign-in/email",
+            body = body,
+            withCookies = false,
+        )
+        val root = parseJsonObject(response.body)
+            ?: throw AuthException(null, "Unexpected response from the server.")
+        val user = parseUser(root.optJSONObject("user"))
+            ?: throw AuthException(null, "Unexpected response from the server.")
+        if (!user.emailVerified) {
+            throw AuthException(
+                code = "EMAIL_NOT_VERIFIED",
+                message = "Please verify your email before signing in.",
+                httpStatus = response.code,
+            )
+        }
+        val temporaryCookies = applySetCookies(emptyMap(), response.setCookies)
+        if (temporaryCookies.isEmpty()) {
+            throw AuthException(
+                code = "FAILED_TO_CREATE_SESSION",
+                message = "Couldn't start a session. Please try again.",
+                httpStatus = response.code,
+            )
+        }
+        // Best effort: don't leave the password-only session active while waiting
+        // for the email code. If revocation fails, the server session still expires.
+        try {
+            send(
+                method = "POST",
+                path = "/sign-out",
+                body = JSONObject(),
+                withCookies = true,
+                cookiesOverride = temporaryCookies,
+                useRevokeClient = true,
+            )
+        } catch (_: AuthException) {
+            // Ignore revocation failures; the local session is not saved either way.
+        }
+        user
+    }
+
     suspend fun sendVerificationOtp(
         email: String,
         type: OtpType,
