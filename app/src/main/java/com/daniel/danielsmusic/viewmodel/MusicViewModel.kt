@@ -397,7 +397,14 @@ class MusicViewModel(application: Application) :
         val referencedTracks = LinkedHashMap<String, SyncTrackRow>()
         snapshot.favorites.forEach { row -> referencedTracks[row.trackId] = row }
         snapshot.playlistTracks.forEach { row ->
-            referencedTracks.putIfAbsent(row.trackId, row)
+            referencedTracks.putIfAbsent(
+                row.trackId,
+                SyncTrackRow(
+                    trackId = row.trackId,
+                    title = row.title,
+                    artist = row.artist,
+                ),
+            )
         }
         referencedTracks.values.forEach { row -> ensureRemoteTrack(row) }
 
