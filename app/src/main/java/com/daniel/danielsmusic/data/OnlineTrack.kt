@@ -1,6 +1,45 @@
 package com.daniel.danielsmusic.data
 
 import android.net.Uri
+import android.util.Base64
+
+/** A direct audio URL discovered while browsing the open web in Internet Search. */
+data class WebAudioDownload(
+    val url: String,
+    val pageTitle: String? = null,
+    val pageUrl: String? = null,
+    val contentDisposition: String? = null,
+    val mimeType: String? = null,
+    val userAgent: String? = null,
+    val linkLabel: String? = null,
+)
+
+const val WEB_AUDIO_SOURCE_LABEL = "Internet"
+const val WEB_AUDIO_TRACK_ID_PREFIX = "web:audio:"
+
+/**
+ * Encodes the source URL into the track ID so the same web download can be restored on
+ * another signed-in device from the synced downloads row.
+ */
+fun webAudioTrackId(url: String): String {
+    val encoded = Base64.encodeToString(
+        url.trim().toByteArray(Charsets.UTF_8),
+        Base64.URL_SAFE or Base64.NO_WRAP,
+    )
+    return "$WEB_AUDIO_TRACK_ID_PREFIX$encoded"
+}
+
+fun webAudioUrlFromTrackId(trackId: String): String? {
+    if (!trackId.startsWith(WEB_AUDIO_TRACK_ID_PREFIX)) return null
+    val encoded = trackId.removePrefix(WEB_AUDIO_TRACK_ID_PREFIX)
+    val decoded = runCatching {
+        String(
+            Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP),
+            Charsets.UTF_8,
+        )
+    }.getOrNull()?.trim().orEmpty()
+    return decoded.takeIf { it.startsWith("https://", ignoreCase = true) }
+}
 
 data class OnlineTrack(
     val id: String,
@@ -14,8 +53,12 @@ data class OnlineTrack(
     val imageUrl: String?,
     /** Local MediaStore URI once this online track has been downloaded. */
     val localUri: String? = null,
-    /** Source shown in the UI, e.g. "Deezer". */
+    /** Source shown in the UI, e.g. "Internet". */
     val sourceLabel: String? = null,
+    /** Browser User-Agent captured when a direct web audio download was started. */
+    val downloadUserAgent: String? = null,
+    /** Page URL captured when a direct web audio download was started. */
+    val downloadReferer: String? = null,
 ) {
     val licenseLabel: String
         get() = sourceLabel?.takeIf { it.isNotBlank() } ?: creativeCommonsLabel(licenseCcurl)
@@ -45,6 +88,9 @@ const val MDUNDO_TRACK_ID_PREFIX = "mdundo:track:"
 
 val OnlineTrack.isMdundoTrack: Boolean
     get() = sourceLabel == MDUNDO_SOURCE_LABEL
+
+val OnlineTrack.isWebAudioTrack: Boolean
+    get() = sourceLabel == WEB_AUDIO_SOURCE_LABEL
 
 val OnlineTrack.canDownload: Boolean
     get() = !downloadUrl.isNullOrBlank() ||

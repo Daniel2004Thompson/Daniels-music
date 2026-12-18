@@ -7,7 +7,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 ## Features
 
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
-- **Search & discovery** — instant search across local titles, artists, and albums plus matching songs pulled from the internet, with download buttons on every online result; sort by title, artist, album, duration, or recently added.
+- **Search & discovery** — instant search across local titles, artists, and albums, plus a shortcut to search the open internet from any query; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
 - **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation), verification-code email checks, password sign-in, “Email me a code” sign-in, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
 - **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
@@ -15,7 +15,7 @@ A native Android music player built with Kotlin and Jetpack Compose.
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
 - **Play next / Add to queue** — per-song actions to line up music without interrupting playback.
 - **Playlists** — create, rename, delete, play, shuffle, and remove songs from custom playlists.
-- **Internet Search (online)** — a dedicated **Internet** category/tab and an **Internet** chip in the library, separate from the single-site Mdundo page and with Audiomack and Jamendo removed. Enter a search to combine Deezer and MusicBrainz results in one deduplicated list, with one-tap download buttons on downloadable results; open it from library search to carry your query across. Deezer previews stream with album art, downloads prefer full-length audio when available and otherwise save a fresh preview to the Music library, and links to the separate MusicBrainz, YouTube, YouTube Music, and Mdundo pages stay available after searching.
+- **Internet Search (online)** — a dedicated **Internet** tab and **Internet** chip in the library that search the open web in an in-app browser. Results come from general web search rather than Deezer, Mdundo, MusicBrainz, Audiomack, or any music-service catalog. Submit a query, or open it from library search to carry the query across. Tap an HTTPS audio download link, or pick an audio file detected on the current page, to save it into the Music library; finished web downloads also sync and can be restored from their encoded source URL. YouTube, YouTube Music, Mdundo, and MusicBrainz remain available as optional dedicated pages in the Library menu.
 - **In-app YouTube search** — search and play YouTube or YouTube Music in an in-app browser without leaving Daniels Music.
 - **Mdundo** — search Mdundo in a dedicated page, stream full songs inside Daniels Music with the main player, and download them to your Music library with the download button.
 - **Sharing** — send any song to another app with a single tap.
@@ -55,9 +55,9 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── PermissionUtils.kt       # Audio permission helpers (API-level aware)
 │   ├── MusicRepository.kt       # MediaStore song query
 │   ├── DeezerRepository.kt      # Deezer public API search, charts, and previews
-│   ├── OnlineTrack.kt           # Online track model and Deezer source
-│   ├── MdundoRepository.kt      # Mdundo search and full-song matching
-│   ├── MusicBrainz.kt           # MusicBrainz recording search
+│   ├── MusicBrainz.kt           # Dedicated MusicBrainz recording search
+│   ├── MdundoRepository.kt      # Dedicated Mdundo search and full-song matching
+│   ├── OnlineTrack.kt           # Online and web-audio track models
 │   ├── OnlineDownloader.kt      # Online downloads through MediaStore
 │   ├── LibraryPreferences.kt    # Persisted favorites, playlists, theme, speed
 │   ├── ArtworkLoader.kt         # Embedded album art loading and cache
@@ -72,6 +72,7 @@ app/src/main/java/com/daniel/danielsmusic/
 │   ├── DanielsMusicApp.kt       # Root navigation and permission flow
 │   ├── SplashScreen.kt          # Animated aurora launch screen
 │   ├── LibraryScreen.kt         # Search, sort, filters, playlists, sharing
+│   ├── OnlineScreen.kt          # In-app web search browser and audio downloads
 │   ├── AccountScreen.kt         # Account, email verification, password reset, restore library
 │   ├── NowPlayingScreen.kt      # Full player, speed and sleep timer
 │   ├── QueueScreen.kt           # Up Next queue with reorder/remove

@@ -8,7 +8,6 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
-import com.daniel.danielsmusic.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -19,6 +18,17 @@ import java.net.URL
 import java.util.Locale
 
 private const val TAG = "DanielsMusicDownload"
+private const val DEFAULT_DOWNLOAD_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/131.0.0.0 Mobile Safari/537.36"
+private val NON_AUDIO_RESPONSE_TYPES = setOf(
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/javascript",
+    "application/pdf",
+    "application/zip",
+)
 
 /**
  * Downloads an online track into the shared Music collection through MediaStore so it also
@@ -51,10 +61,19 @@ suspend fun downloadTrackToMusicFolder(
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("Accept", "audio/mpeg,audio/*;q=0.9,*/*;q=0.8")
         connection.setRequestProperty("Accept-Encoding", "identity")
+        connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         connection.setRequestProperty(
             "User-Agent",
-            "DanielsMusic/${BuildConfig.VERSION_NAME}",
+            track.downloadUserAgent
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_DOWNLOAD_USER_AGENT,
         )
+        track.downloadReferer
+            ?.trim()
+            ?.takeIf { it.startsWith("http://", ignoreCase = true) ||
+                it.startsWith("https://", ignoreCase = true) }
+            ?.let { referer -> connection.setRequestProperty("Referer", referer) }
 
         val responseCode = try {
             connection.responseCode
@@ -65,10 +84,22 @@ suspend fun downloadTrackToMusicFolder(
             throw IOException("Download failed ($responseCode)")
         }
 
+        val responseMime = connection.contentType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        if (responseMime.startsWith("text/") ||
+            responseMime in NON_AUDIO_RESPONSE_TYPES
+        ) {
+            throw IOException("That link isn't an audio file")
+        }
+
         val totalBytes = connection.contentLengthLong
         val (extension, mimeType) = audioFormatFor(
             contentType = connection.contentType,
             contentDisposition = connection.getHeaderField("Content-Disposition"),
+            sourceUrl = downloadUrl,
         )
         val fileName = buildDownloadFileName(track, extension)
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -185,6 +216,7 @@ private fun buildDownloadFileName(track: OnlineTrack, extension: String): String
 private fun audioFormatFor(
     contentType: String?,
     contentDisposition: String?,
+    sourceUrl: String,
 ): Pair<String, String> {
     val normalizedType = contentType
         ?.substringBefore(';')
@@ -192,6 +224,14 @@ private fun audioFormatFor(
         ?.lowercase(Locale.ROOT)
         .orEmpty()
     val headerExtension = extensionFromContentDisposition(contentDisposition)
+    val urlExtension = sourceUrl
+        .substringBefore('#')
+        .substringBefore('?')
+        .substringAfterLast('/')
+        .substringAfterLast('.', "")
+        .lowercase(Locale.ROOT)
+        .takeIf { it in SUPPORTED_AUDIO_EXTENSIONS }
+    val fallbackExtension = headerExtension ?: urlExtension
     return when {
         normalizedType == "audio/mpeg" || normalizedType == "audio/mp3" ->
             "mp3" to "audio/mpeg"
@@ -203,10 +243,15 @@ private fun audioFormatFor(
             "ogg" to "audio/ogg"
         normalizedType in setOf("audio/mp4", "audio/aac", "audio/x-m4a") ->
             "m4a" to "audio/mp4"
-        headerExtension != null -> headerExtension to mimeTypeForExtension(headerExtension)
+        fallbackExtension != null ->
+            fallbackExtension to mimeTypeForExtension(fallbackExtension)
         else -> "mp3" to "audio/mpeg"
     }
 }
+
+private val SUPPORTED_AUDIO_EXTENSIONS = setOf(
+    "mp3", "wav", "flac", "ogg", "oga", "m4a", "aac", "opus", "weba",
+)
 
 private fun extensionFromContentDisposition(value: String?): String? {
     if (value.isNullOrBlank()) return null
@@ -218,13 +263,15 @@ private fun extensionFromContentDisposition(value: String?): String? {
         .substringAfterLast('.')
         .trim()
         .lowercase(Locale.ROOT)
-    return extension.takeIf { it in setOf("mp3", "wav", "flac", "ogg", "m4a", "aac") }
+    return extension.takeIf { it in SUPPORTED_AUDIO_EXTENSIONS }
 }
 
 private fun mimeTypeForExtension(extension: String): String = when (extension) {
     "wav" -> "audio/wav"
     "flac" -> "audio/flac"
-    "ogg" -> "audio/ogg"
+    "ogg", "oga" -> "audio/ogg"
+    "opus" -> "audio/opus"
+    "weba" -> "audio/webm"
     "m4a", "aac" -> "audio/mp4"
     else -> "audio/mpeg"
 }

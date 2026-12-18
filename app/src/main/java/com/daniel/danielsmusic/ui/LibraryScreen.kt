@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Public
@@ -80,14 +81,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daniel.danielsmusic.data.LibraryFilter
-import com.daniel.danielsmusic.data.OnlineTrack
-import com.daniel.danielsmusic.data.OnlineUiState
 import com.daniel.danielsmusic.data.Playlist
 import com.daniel.danielsmusic.data.Song
 import com.daniel.danielsmusic.data.SortMode
 import com.daniel.danielsmusic.data.ThemeMode
-import com.daniel.danielsmusic.data.canDownload
-import com.daniel.danielsmusic.data.onlineSongId
 import com.daniel.danielsmusic.player.PlayerUiState
 
 @Composable
@@ -103,17 +100,14 @@ fun LibraryScreen(
     isLoading: Boolean,
     errorMessage: String?,
     playerState: PlayerUiState,
-    webSearchState: OnlineUiState,
-    downloadedOnlineIds: Set<String>,
-    onlineDownloadProgress: Map<String, Float>,
-    downloadsCount: Int,
     syncStatusMessage: String?,
     onOpenAccount: () -> Unit,
     onOpenOnline: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onOpenYouTubeMusic: () -> Unit,
+    onOpenMusicBrainz: () -> Unit,
+    onOpenMdundo: () -> Unit,
     onQueryChange: (String) -> Unit,
-    onOnlineTrackClick: (OnlineTrack) -> Unit,
-    onDownloadOnlineTrack: (OnlineTrack) -> Unit,
-    onRetryWebSearch: () -> Unit,
     onSortModeChange: (SortMode) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -144,11 +138,7 @@ fun LibraryScreen(
             containerColor = Color.Transparent,
             topBar = {
                 LibraryHeader(
-                    songCount = if (query.isNotBlank()) {
-                        songs.size + webSearchState.tracks.size
-                    } else {
-                        songs.size
-                    },
+                    songCount = songs.size,
                     query = query,
                     sortMode = sortMode,
                     libraryFilter = libraryFilter,
@@ -163,6 +153,10 @@ fun LibraryScreen(
                     onOpenAccount = onOpenAccount,
                     onAddFolder = onAddFolder,
                     onOpenOnline = onOpenOnline,
+                    onOpenYouTube = onOpenYouTube,
+                    onOpenYouTubeMusic = onOpenYouTubeMusic,
+                    onOpenMusicBrainz = onOpenMusicBrainz,
+                    onOpenMdundo = onOpenMdundo,
                 )
             },
             bottomBar = {
@@ -185,13 +179,11 @@ fun LibraryScreen(
                 when {
                     query.isNotBlank() -> LibrarySearchResults(
                         localSongs = songs,
-                        webState = webSearchState,
+                        query = query,
                         favoriteIds = favoriteIds,
                         currentSongId = playerState.currentSongId,
                         isPlaying = playerState.isPlaying,
                         isBuffering = playerState.isBuffering,
-                        downloadedIds = downloadedOnlineIds,
-                        downloadProgress = onlineDownloadProgress,
                         onSongClick = onSongClick,
                         onToggleFavorite = onToggleFavorite,
                         onPlayNext = onPlayNext,
@@ -199,10 +191,6 @@ fun LibraryScreen(
                         onAddToPlaylist = { song -> addToPlaylistSong = song },
                         onRename = { song -> renameSongTarget = song },
                         onShare = { song -> shareSong(context, song) },
-                        onOnlineTrackClick = onOnlineTrackClick,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onDownloadOnlineTrack = onDownloadOnlineTrack,
-                        onRetryWeb = onRetryWebSearch,
                         onOpenOnline = onOpenOnline,
                     )
                     isLoading && songs.isEmpty() -> LoadingState()
@@ -281,6 +269,10 @@ private fun LibraryHeader(
     onOpenAccount: () -> Unit,
     onAddFolder: () -> Unit,
     onOpenOnline: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onOpenYouTubeMusic: () -> Unit,
+    onOpenMusicBrainz: () -> Unit,
+    onOpenMdundo: () -> Unit,
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var settingsMenuExpanded by remember { mutableStateOf(false) }
@@ -391,6 +383,54 @@ private fun LibraryHeader(
                     )
                     HorizontalDivider()
                     Text(
+                        text = "SEARCH PAGES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    DropdownMenuItem(
+                        text = { Text("YouTube") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.PlayCircle, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onOpenYouTube()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("YouTube Music") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.PlayCircle, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onOpenYouTubeMusic()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Mdundo") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onOpenMdundo()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("MusicBrainz") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Public, contentDescription = null)
+                        },
+                        onClick = {
+                            settingsMenuExpanded = false
+                            onOpenMusicBrainz()
+                        },
+                    )
+                    HorizontalDivider()
+                    Text(
                         text = "ACCOUNT",
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.primary,
@@ -419,7 +459,7 @@ private fun LibraryHeader(
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
                 Text(
-                    text = "Search songs, artists, albums & online",
+                    text = "Search songs, artists & albums",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -542,13 +582,11 @@ private fun LibraryHeader(
 @Composable
 private fun LibrarySearchResults(
     localSongs: List<Song>,
-    webState: OnlineUiState,
+    query: String,
     favoriteIds: Set<Long>,
     currentSongId: Long?,
     isPlaying: Boolean,
     isBuffering: Boolean,
-    downloadedIds: Set<String>,
-    downloadProgress: Map<String, Float>,
     onSongClick: (Song) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onPlayNext: (Song) -> Unit,
@@ -556,13 +594,8 @@ private fun LibrarySearchResults(
     onAddToPlaylist: (Song) -> Unit,
     onRename: (Song) -> Unit,
     onShare: (Song) -> Unit,
-    onOnlineTrackClick: (OnlineTrack) -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onDownloadOnlineTrack: (OnlineTrack) -> Unit,
-    onRetryWeb: () -> Unit,
     onOpenOnline: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
 
     LazyColumn(
@@ -570,103 +603,34 @@ private fun LibrarySearchResults(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item(key = "search-web-header") {
-            SectionLabel(
-                title = "Internet Search",
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
-                trailing = {
-                    if (!webState.isLoading && webState.tracks.isNotEmpty()) {
-                        Text(
-                            text = "${webState.tracks.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
-        }
-
-        when {
-            webState.isLoading -> {
-                item(key = "search-web-loading") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = BrandColors.Magenta,
-                            strokeWidth = 2.dp,
-                        )
-                        Text(
-                            text = "Searching the internet...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            webState.errorMessage != null -> {
-                item(key = "search-web-error") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = webState.errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onRetryWeb) {
-                            Text("Retry")
-                        }
-                    }
-                }
-            }
-            webState.tracks.isEmpty() -> {
-                item(key = "search-web-empty") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "No internet matches. Open Internet Search for more sources.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        PillChip(
-                            label = "Internet Search",
-                            selected = false,
-                            icon = Icons.Rounded.Public,
-                            onClick = onOpenOnline,
-                        )
-                    }
-                }
-            }
-            else -> {
-                items(items = webState.tracks, key = { track -> "web-${track.id}" }) { track ->
-                    OnlineTrackRow(
-                        track = track,
-                        isCurrent = onlineSongId(track.id) == currentSongId,
-                        isPlaying = isPlaying,
-                        isBuffering = isBuffering,
-                        isDownloaded = track.id in downloadedIds,
-                        canDownload = track.canDownload,
-                        downloadProgress = downloadProgress[track.id],
-                        onClick = { onOnlineTrackClick(track) },
-                        onTogglePlayPause = onTogglePlayPause,
-                        onDownload = { onDownloadOnlineTrack(track) },
-                        onLicenseClick = { url -> openExternalUrl(context, url) },
-                    )
-                }
+        item(key = "search-internet-action") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(scheme.surfaceContainer.copy(alpha = 0.55f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Search the open internet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Use Internet Search to search the web for \"$query\" and " +
+                        "save any audio download link directly to Music.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                PillChip(
+                    label = "Open Internet Search",
+                    selected = false,
+                    icon = Icons.Rounded.Public,
+                    onClick = onOpenOnline,
+                )
             }
         }
 

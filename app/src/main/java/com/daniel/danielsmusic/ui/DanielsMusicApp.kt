@@ -46,19 +46,14 @@ fun DanielsMusicApp(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
-    val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
-    val webSearchState by viewModel.webSearchState.collectAsStateWithLifecycle()
     val onlineQuery by viewModel.onlineQuery.collectAsStateWithLifecycle()
     val musicBrainzState by viewModel.musicBrainzState.collectAsStateWithLifecycle()
     val musicBrainzQuery by viewModel.musicBrainzQuery.collectAsStateWithLifecycle()
     val mdundoState by viewModel.mdundoState.collectAsStateWithLifecycle()
     val mdundoQuery by viewModel.mdundoQuery.collectAsStateWithLifecycle()
-    val onlineHasMore by viewModel.onlineHasMore.collectAsStateWithLifecycle()
-    val isLoadingMoreOnline by viewModel.isLoadingMoreOnline.collectAsStateWithLifecycle()
     val downloadedOnlineIds by viewModel.downloadedOnlineIds.collectAsStateWithLifecycle()
     val downloadedOnlineTracks by viewModel.downloadedOnlineTracks.collectAsStateWithLifecycle()
     val onlineDownloadProgress by viewModel.onlineDownloadProgress.collectAsStateWithLifecycle()
-    val selectedOnlineState = onlineState
 
     val context = LocalContext.current
 
@@ -115,10 +110,13 @@ fun DanielsMusicApp(
         }
     }
 
+    var internetSearchNonce by rememberSaveable { mutableStateOf(0L) }
+
     val openInternetSearch: (String?) -> Unit = { searchQuery ->
         val trimmedQuery = searchQuery?.trim().orEmpty()
         if (trimmedQuery.isNotEmpty()) {
-            viewModel.openOnlineSearch(trimmedQuery)
+            viewModel.setOnlineQuery(trimmedQuery)
+            internetSearchNonce += 1L
         }
         selectTab(MainTab.SEARCH)
     }
@@ -162,12 +160,6 @@ fun DanielsMusicApp(
         if (!playerState.hasCurrentSong) {
             showNowPlaying = false
             showQueue = false
-        }
-    }
-
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == MainTab.SEARCH) {
-            viewModel.openOnlineTracks()
         }
     }
 
@@ -383,26 +375,16 @@ fun DanielsMusicApp(
                 onSelectTab = selectTab,
             )
             MainTab.SEARCH -> OnlineScreen(
-                state = selectedOnlineState,
                 query = onlineQuery,
-                downloadedIds = downloadedOnlineIds,
-                downloadProgress = onlineDownloadProgress,
+                searchNonce = internetSearchNonce,
                 playerState = playerState,
-                hasMoreOnline = onlineHasMore,
-                isLoadingMoreOnline = isLoadingMoreOnline,
                 onQueryChange = viewModel::setOnlineQuery,
-                onSubmitSearch = viewModel::submitOnlineSearch,
-                onTrackClick = viewModel::playOnlineTrack,
+                onSubmitSearch = { internetSearchNonce += 1L },
+                onWebDownload = viewModel::downloadWebAudio,
                 onTogglePlayPause = viewModel::togglePlayPause,
-                onDownload = viewModel::downloadOnlineTrack,
-                onRetry = viewModel::retryOnlineTracks,
-                onLoadMoreOnline = viewModel::loadMoreOnlineTracks,
                 onPrevious = viewModel::skipPrevious,
                 onNext = viewModel::skipNext,
                 onOpenNowPlaying = { showNowPlaying = true },
-                onOpenYouTube = openYouTube,
-                onOpenMusicBrainz = openMusicBrainz,
-                onOpenMdundo = openMdundo,
                 onSelectTab = selectTab,
             )
             MainTab.DOWNLOADS -> DownloadsScreen(
@@ -429,20 +411,17 @@ fun DanielsMusicApp(
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 playerState = playerState,
-                webSearchState = webSearchState,
-                downloadedOnlineIds = downloadedOnlineIds,
-                onlineDownloadProgress = onlineDownloadProgress,
-                downloadsCount = downloadedOnlineTracks.size,
                 syncStatusMessage = syncStatusMessage,
                 onOpenAccount = {
                     authViewModel.openAccount()
                     showAccount = true
                 },
                 onOpenOnline = { openInternetSearch(query) },
+                onOpenYouTube = { openYouTube(query, false) },
+                onOpenYouTubeMusic = { openYouTube(query, true) },
+                onOpenMusicBrainz = { openMusicBrainz(query) },
+                onOpenMdundo = { openMdundo(query) },
                 onQueryChange = viewModel::setQuery,
-                onOnlineTrackClick = viewModel::playOnlineTrack,
-                onDownloadOnlineTrack = viewModel::downloadOnlineTrack,
-                onRetryWebSearch = viewModel::retryWebSearch,
                 onSortModeChange = viewModel::setSortMode,
                 onFilterChange = viewModel::setLibraryFilter,
                 onThemeModeChange = viewModel::setThemeMode,

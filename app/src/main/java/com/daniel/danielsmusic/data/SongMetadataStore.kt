@@ -135,6 +135,8 @@ class SongMetadataStore(context: Context) {
                     imageUrl = item.nullableString("imageUrl"),
                     localUri = item.nullableString("localUri"),
                     sourceLabel = item.nullableString("sourceLabel"),
+                    downloadUserAgent = item.nullableString("downloadUserAgent"),
+                    downloadReferer = item.nullableString("downloadReferer"),
                 )
                 if (tracks.none { existing -> existing.id == track.id }) {
                     tracks.add(track)
@@ -159,7 +161,9 @@ class SongMetadataStore(context: Context) {
                     .put("licenseCcurl", track.licenseCcurl ?: JSONObject.NULL)
                     .put("imageUrl", track.imageUrl ?: JSONObject.NULL)
                     .put("localUri", track.localUri ?: JSONObject.NULL)
-                    .put("sourceLabel", track.sourceLabel ?: JSONObject.NULL),
+                    .put("sourceLabel", track.sourceLabel ?: JSONObject.NULL)
+                    .put("downloadUserAgent", track.downloadUserAgent ?: JSONObject.NULL)
+                    .put("downloadReferer", track.downloadReferer ?: JSONObject.NULL),
             )
         }
         return array.toString()

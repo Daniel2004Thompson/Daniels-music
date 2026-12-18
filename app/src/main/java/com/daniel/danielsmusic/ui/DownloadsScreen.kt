@@ -46,7 +46,7 @@ import com.daniel.danielsmusic.data.OnlineTrack
 import com.daniel.danielsmusic.player.PlayerUiState
 
 /**
- * Lists tracks that were downloaded from the Online page for offline playback.
+ * Lists tracks that were downloaded from Internet Search for offline playback.
  */
 @Composable
 fun DownloadsScreen(
@@ -309,8 +309,8 @@ private fun EmptyDownloadsState(onOpenOnline: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Open Internet Search, tap the download button on a track, " +
-                "and it will be saved here for offline listening.",
+            text = "Open Internet Search, tap an audio download link or pick one found " +
+                "on the page, and it will be saved here for offline listening.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
