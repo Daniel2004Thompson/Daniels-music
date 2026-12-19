@@ -71,13 +71,19 @@ struct SyncException: LocalizedError {
 
 /// Produces the same stable negative Long id as Android's stableNegativeId
 /// helper for remote playlist ids that aren't numeric.
-func stableNegativeSyncId(_ key: String) -> Int64 {
+private func sha256PrefixUInt64(_ key: String) -> UInt64 {
     let digest = SHA256.hash(data: Data(key.utf8))
     var value: UInt64 = 0
-    for index in 0..<8 {
-        value = (value << 8) | UInt64(digest[digest.startIndex + index])
+    for byte in digest.prefix(8) {
+        value = (value << 8) | UInt64(byte)
     }
-    let positive = value & UInt64(Int64.max)
+    return value
+}
+
+/// Produces the same stable negative Long id as Android's stableNegativeId
+/// helper for remote playlist ids that aren't numeric.
+func stableNegativeSyncId(_ key: String) -> Int64 {
+    let positive = sha256PrefixUInt64(key) & UInt64(Int64.max)
     let amount = positive == 0 ? Int64(1) : Int64(positive)
     return -amount
 }
@@ -85,11 +91,6 @@ func stableNegativeSyncId(_ key: String) -> Int64 {
 /// Stable positive id used when migrating old local UUID playlists to numeric
 /// playlist ids that can be stored in the cloud tables.
 func stableLocalPlaylistId(_ key: String) -> Int64 {
-    let digest = SHA256.hash(data: Data(key.utf8))
-    var value: UInt64 = 0
-    for index in 0..<8 {
-        value = (value << 8) | UInt64(digest[digest.startIndex + index])
-    }
-    let positive = value & UInt64(Int64.max)
+    let positive = sha256PrefixUInt64(key) & UInt64(Int64.max)
     return positive == 0 ? 1 : Int64(positive)
 }
