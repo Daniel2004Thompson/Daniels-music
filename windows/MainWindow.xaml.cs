@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     private List<Song> _queue = new();
     private int _queueIndex = -1;
     private bool _shuffle;
+    private bool _isSwitchingTrack;
+    private DateTime _ignoreMediaEndedUntil = DateTime.MinValue;
     private int _repeatMode;
     private float _playbackSpeed = 1f;
     private double _durationMs;
@@ -82,7 +84,7 @@ public partial class MainWindow : Window
     private static string BuildVersion()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "14.0.0";
+        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "14.0.1";
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -233,7 +235,7 @@ public partial class MainWindow : Window
         if (LibraryList.SelectedItem is Song song)
         {
             var queue = _visibleSongs.ToList();
-            PlayFromQueue(queue, queue.FindIndex(item => item.FilePath == song.FilePath), shuffle: false);
+            PlayFromQueue(queue, IndexOfSong(queue, song), shuffle: false);
         }
     }
 
@@ -378,7 +380,7 @@ public partial class MainWindow : Window
     {
         if (PlaylistSongsList.SelectedItem is not Song song) return;
         var songs = _playlistSongs.ToList();
-        PlayFromQueue(songs, songs.FindIndex(item => item.FilePath == song.FilePath), shuffle: false);
+        PlayFromQueue(songs, IndexOfSong(songs, song), shuffle: false);
     }
 
     private void RemoveFromPlaylistButton_Click(object sender, RoutedEventArgs e)
@@ -479,6 +481,17 @@ public partial class MainWindow : Window
     // Playback
     // ---------------------------------------------------------------------
 
+    private static int IndexOfSong(List<Song> songs, Song song)
+    {
+        for (var index = 0; index < songs.Count; index++)
+        {
+            if (ReferenceEquals(songs[index], song)) return index;
+        }
+        return songs.FindIndex(item =>
+            item.OnlineTrackId == song.OnlineTrackId &&
+            string.Equals(item.FilePath, song.FilePath, StringComparison.OrdinalIgnoreCase));
+    }
+
     private void PlayFromQueue(List<Song> songs, int startIndex, bool shuffle)
     {
         if (songs.Count == 0) return;
@@ -497,14 +510,24 @@ public partial class MainWindow : Window
         if (song == null) return;
         try
         {
-            _player.Stop();
+            BeginTrackChange();
             _suppressSeek = true;
             _durationMs = song.DurationMs;
             SeekSlider.Maximum = Math.Max(1, _durationMs);
             SeekSlider.Value = 0;
             _suppressSeek = false;
-            UpdateNowPlaying(song.Title, song.Artist);
-            _player.Open(new Uri(Path.GetFullPath(song.FilePath)));
+            UpdateNowPlaying(
+                song.Title,
+                song.IsOnline ? song.Artist + " · Deezer preview" : song.Artist
+            );
+            // Opening a new source replaces the previous one. Calling Stop()
+            // first can raise MediaEnded for the old track, which used to make
+            // the queue advance to a different song immediately after a click.
+            _player.Open(
+                song.IsOnline
+                    ? new Uri(song.PreviewUrl)
+                    : new Uri(Path.GetFullPath(song.FilePath))
+            );
             _player.SpeedRatio = _playbackSpeed;
             _player.Volume = VolumeSlider.Value;
             _player.Play();
@@ -513,10 +536,17 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            _isSwitchingTrack = false;
             _isPlaying = false;
             PlayPauseButton.Content = "▶";
             NowArtist.Text = "Couldn't play: " + error.Message;
         }
+    }
+
+    private void BeginTrackChange()
+    {
+        _isSwitchingTrack = true;
+        _ignoreMediaEndedUntil = DateTime.UtcNow.AddSeconds(1);
     }
 
     private void PlayOnlineTrack(OnlineTrack track)
@@ -527,7 +557,7 @@ public partial class MainWindow : Window
             _queueIndex = -1;
             _currentLocalSong = null;
             _currentOnlineTrack = track;
-            _player.Stop();
+            BeginTrackChange();
             _suppressSeek = true;
             _durationMs = track.DurationMs;
             SeekSlider.Maximum = Math.Max(1, _durationMs);
@@ -543,6 +573,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            _isSwitchingTrack = false;
             _isPlaying = false;
             PlayPauseButton.Content = "▶";
             InternetStatusText.Text = "Playback failed: " + error.Message;
@@ -558,6 +589,8 @@ public partial class MainWindow : Window
 
     private void Player_MediaOpened(object? sender, EventArgs e)
     {
+        _isSwitchingTrack = false;
+        _ignoreMediaEndedUntil = DateTime.UtcNow.AddMilliseconds(500);
         try
         {
             if (_player.NaturalDuration.HasTimeSpan)
@@ -582,11 +615,13 @@ public partial class MainWindow : Window
 
     private void Player_MediaEnded(object? sender, EventArgs e)
     {
+        if (_isSwitchingTrack || DateTime.UtcNow < _ignoreMediaEndedUntil) return;
         HandleTrackEnded();
     }
 
     private void Player_MediaFailed(object? sender, System.Windows.Media.ExceptionEventArgs e)
     {
+        _isSwitchingTrack = false;
         _isPlaying = false;
         PlayPauseButton.Content = "▶";
         NowArtist.Text = "Playback failed";
@@ -652,6 +687,8 @@ public partial class MainWindow : Window
 
     private void StopPlayback()
     {
+        _isSwitchingTrack = true;
+        _ignoreMediaEndedUntil = DateTime.UtcNow.AddMilliseconds(500);
         try
         {
             _player.Stop();
@@ -660,6 +697,7 @@ public partial class MainWindow : Window
         {
             // Ignore stop errors.
         }
+        _isSwitchingTrack = false;
         _isPlaying = false;
         PlayPauseButton.Content = "▶";
         _suppressSeek = true;
@@ -718,6 +756,17 @@ public partial class MainWindow : Window
         }
         else
         {
+            try
+            {
+                if (_durationMs > 0 && _player.Position.TotalMilliseconds >= _durationMs - 250)
+                {
+                    _player.Position = TimeSpan.Zero;
+                }
+            }
+            catch
+            {
+                // Ignore seek errors before media opens.
+            }
             _player.Play();
             _isPlaying = true;
             PlayPauseButton.Content = "⏸";
@@ -759,6 +808,20 @@ public partial class MainWindow : Window
         else if (_repeatMode == 1)
         {
             _queueIndex = _queue.Count - 1;
+        }
+        else
+        {
+            // At the first track with repeat off, Previous restarts it just
+            // like the mobile app instead of picking another track.
+            try
+            {
+                _player.Position = TimeSpan.Zero;
+            }
+            catch
+            {
+                // Ignore seek errors before media opens.
+            }
+            return;
         }
         _currentLocalSong = _queue[_queueIndex];
         OpenCurrentLocalSong();

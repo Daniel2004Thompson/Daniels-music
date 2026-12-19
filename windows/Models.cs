@@ -21,6 +21,9 @@ public static class Format
 public sealed class Song : INotifyPropertyChanged
 {
     public string FilePath { get; init; } = "";
+    public string OnlineTrackId { get; init; } = "";
+    public string PreviewUrl { get; init; } = "";
+    public bool IsOnline => FilePath.Length == 0 && PreviewUrl.Length > 0;
     public string Title { get; init; } = "";
     public string Artist { get; init; } = "";
     public string Album { get; init; } = "";

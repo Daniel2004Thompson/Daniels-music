@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "14.0.0"
+    MARKETING_VERSION: "14.0.1"
     CURRENT_PROJECT_VERSION: "1"
     # Injected by the release workflow from the NEON_AUTH_URL and
     # NEON_DATA_API_URL repository secrets. Empty values disable account

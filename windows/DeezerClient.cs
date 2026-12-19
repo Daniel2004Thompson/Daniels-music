@@ -13,7 +13,7 @@ public static class DeezerClient
         {
             Timeout = TimeSpan.FromSeconds(20),
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("DanielsMusic/14.0.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("DanielsMusic/14.0.1");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
     }
