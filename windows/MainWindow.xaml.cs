@@ -98,7 +98,7 @@ public partial class MainWindow : Window, ICloudSyncBridge
     private static string BuildVersion()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "14.0.1";
+        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "14.1.0";
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -437,6 +437,14 @@ public partial class MainWindow : Window, ICloudSyncBridge
         }
         foreach (var trackId in playlist.OnlineTrackIds)
         {
+            var localSong = _allSongs.FirstOrDefault(
+                item => item.OnlineTrackId == trackId && item.FilePath.Length > 0
+            );
+            if (localSong != null)
+            {
+                if (!_playlistSongs.Contains(localSong)) _playlistSongs.Add(localSong);
+                continue;
+            }
             if (!_state.OnlineTracks.TryGetValue(trackId, out var stored) || stored == null) continue;
             _playlistSongs.Add(MakeOnlineSong(
                 stored,
