@@ -282,15 +282,63 @@
                                     <GridViewColumn Header="Artist" Width="190" DisplayMemberBinding="{Binding Artist}" />
                                     <GridViewColumn Header="Album" Width="190" DisplayMemberBinding="{Binding Album}" />
                                     <GridViewColumn Header="Duration" Width="80" DisplayMemberBinding="{Binding DurationText}" />
+                                    <GridViewColumn Header="♥" Width="44" DisplayMemberBinding="{Binding FavoriteMark}" />
                                 </GridView>
                             </ListView.View>
                         </ListView>
-                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0">
+                        <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                             <Button Content="Play preview" Style="{StaticResource PrimaryButton}"
                                     Click="PlayPreviewButton_Click" />
                             <Button x:Name="DownloadPreviewButton" Content="Download selected" Style="{StaticResource ActionButton}"
                                     Margin="8,0,0,0" Click="DownloadPreviewButton_Click" />
+                            <Button Content="Toggle favorite" Style="{StaticResource ActionButton}"
+                                    Margin="8,0,0,0" Click="InternetFavoriteButton_Click" />
+                            <ComboBox x:Name="OnlinePlaylistPicker" Width="150" Height="34" Margin="8,0,0,0" />
+                            <Button Content="Add to playlist" Style="{StaticResource ActionButton}"
+                                    Margin="8,0,0,0" Click="InternetAddToPlaylistButton_Click" />
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Account">
+                <Border Background="#161022" CornerRadius="16" Padding="16" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock x:Name="AccountUserText" Text="Not signed in" FontSize="20"
+                                       FontWeight="SemiBold" Foreground="#EFE9FF" />
+                            <TextBlock x:Name="AccountEmailText" FontSize="13" Foreground="#B9AEDA"
+                                       Margin="0,3,0,0" />
                         </StackPanel>
+                        <TextBlock x:Name="AccountStatusText" Grid.Row="1" FontSize="13"
+                                   Foreground="#C9B4FF" TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <TextBlock Grid.Row="2" Text="Synced online downloads" FontSize="14"
+                                   FontWeight="SemiBold" Foreground="#EFE9FF" Margin="0,0,0,8" />
+                        <ListView x:Name="RemoteDownloadsList" Grid.Row="3"
+                                  MouseDoubleClick="RemoteDownloadsList_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Title" Width="360" DisplayMemberBinding="{Binding Title}" />
+                                    <GridViewColumn Header="Artist" Width="240" DisplayMemberBinding="{Binding Artist}" />
+                                    <GridViewColumn Header="Track ID" Width="130" DisplayMemberBinding="{Binding TrackId}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Grid.Row="4" Margin="0,12,0,0">
+                            <Button Content="Sync now" Style="{StaticResource PrimaryButton}"
+                                    Click="SyncNowButton_Click" />
+                            <Button Content="Restore selected download" Style="{StaticResource ActionButton}"
+                                    Margin="8,0,0,0" Click="RestoreDownloadButton_Click" />
+                            <Button x:Name="SignOutButton" Content="Sign out" Style="{StaticResource ActionButton}"
+                                    Margin="8,0,0,0" Click="SignOutButton_Click" />
+                        </WrapPanel>
                     </Grid>
                 </Border>
             </TabItem>

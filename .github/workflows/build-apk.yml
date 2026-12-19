@@ -119,6 +119,9 @@ jobs:
 
       - name: Build Windows executable
         shell: bash
+        env:
+          NEON_AUTH_URL: ${{ secrets.NEON_AUTH_URL }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"

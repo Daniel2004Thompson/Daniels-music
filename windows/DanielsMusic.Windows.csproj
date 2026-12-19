@@ -19,6 +19,12 @@
 
   <ItemGroup>
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="NeonAuthURL" Value="$(NEON_AUTH_URL)" />
+    <AssemblyMetadata Include="NeonDataAPIURL" Value="$(NEON_DATA_API_URL)" />
   </ItemGroup>
 
 </Project>

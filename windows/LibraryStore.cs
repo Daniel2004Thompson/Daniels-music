@@ -45,6 +45,11 @@ public sealed class LibraryStore
                     state.Files ??= new();
                     state.FavoritePaths ??= new();
                     state.Playlists ??= new();
+                    state.OnlineFavoriteIds ??= new();
+                    state.OnlineTracks ??= new();
+                    state.DownloadedOnlineIds ??= new();
+                    state.DownloadedTrackPaths ??= new();
+                    MigratePlaylistIds(state);
                     return state;
                 }
             }
@@ -54,6 +59,54 @@ public sealed class LibraryStore
             // Corrupted state falls back to an empty library.
         }
         return new PersistedState();
+    }
+
+    private static void MigratePlaylistIds(PersistedState state)
+    {
+        var usedIds = new HashSet<long>();
+        for (var index = 0; index < state.Playlists.Count; index++)
+        {
+            var playlist = state.Playlists[index];
+            playlist.SongPaths ??= new();
+            playlist.OnlineTrackIds ??= new();
+            if (!string.IsNullOrWhiteSpace(playlist.Id) &&
+                long.TryParse(playlist.Id, out var numericId) &&
+                numericId != 0)
+            {
+                usedIds.Add(numericId);
+            }
+        }
+        for (var index = 0; index < state.Playlists.Count; index++)
+        {
+            var playlist = state.Playlists[index];
+            if (!string.IsNullOrWhiteSpace(playlist.Id) &&
+                long.TryParse(playlist.Id, out var numericId) &&
+                numericId != 0)
+            {
+                continue;
+            }
+            var oldKey = string.IsNullOrWhiteSpace(playlist.Id)
+                ? $"legacy-playlist-{index}-{playlist.Name}"
+                : playlist.Id;
+            var migrated = CloudSyncIds.StablePositivePlaylistId("local-playlist:" + oldKey);
+            while (!usedIds.Add(migrated))
+            {
+                migrated++;
+            }
+            playlist.Id = migrated.ToString();
+        }
+    }
+
+    public static string PathKey(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path).ToLowerInvariant();
+        }
+        catch
+        {
+            return path.ToLowerInvariant();
+        }
     }
 
     public void SaveState(PersistedState state)
@@ -117,7 +170,23 @@ public sealed class LibraryStore
         var songs = new List<Song>(paths.Count);
         foreach (var path in paths)
         {
-            songs.Add(ReadSong(path));
+            var song = ReadSong(path);
+            if (state.DownloadedTrackPaths.TryGetValue(PathKey(path), out var trackId) &&
+                state.OnlineTracks.TryGetValue(trackId, out var onlineTrack))
+            {
+                song = new Song
+                {
+                    FilePath = song.FilePath,
+                    OnlineTrackId = trackId,
+                    PreviewUrl = onlineTrack.PreviewUrl,
+                    Title = song.Title,
+                    Artist = song.Artist,
+                    Album = song.Album,
+                    DurationMs = song.DurationMs,
+                    DateAddedSeconds = song.DateAddedSeconds,
+                };
+            }
+            songs.Add(song);
         }
         return songs;
     }
