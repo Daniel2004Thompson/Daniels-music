@@ -594,56 +594,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestEmailSignInCode(email: String) {
-        val state = _uiState.value
-        if (state.isBusy) return
-        if (!state.configured) {
-            _uiState.update {
-                it.copy(errorMessage = "Account sign-in isn't configured in this build.")
-            }
-            return
-        }
-        val normalizedEmail = email.trim().lowercase(Locale.ROOT)
-        val validation = validateEmail(normalizedEmail)
-        if (validation != null) {
-            _uiState.update { it.copy(errorMessage = validation, infoMessage = null) }
-            return
-        }
-
-        _uiState.update { it.copy(isBusy = true, errorMessage = null, infoMessage = null) }
-        authJob = viewModelScope.launch {
-            val result = repository.sendVerificationOtp(
-                email = normalizedEmail,
-                type = OtpType.SIGN_IN,
-            )
-            if (result.isSuccess) {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        screen = AuthScreen.VERIFY_SIGN_IN_OTP,
-                        errorMessage = null,
-                        infoMessage = "We sent a 6-digit sign-in code to $normalizedEmail.",
-                        pendingVerification = PendingVerification(
-                            email = normalizedEmail,
-                            purpose = OtpType.SIGN_IN,
-                        ),
-                        pendingPasswordReset = null,
-                        cooldownSeconds = 60,
-                        suggestedEmail = normalizedEmail,
-                    )
-                }
-                startCooldown(60)
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        errorMessage = errorMessageFor(result.exceptionOrNull()),
-                    )
-                }
-            }
-        }
-    }
-
     fun verifyOtp(otp: String) {
         val state = _uiState.value
         if (state.isBusy) return

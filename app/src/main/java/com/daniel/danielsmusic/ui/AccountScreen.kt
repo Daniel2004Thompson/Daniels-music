@@ -86,7 +86,6 @@ fun AccountScreen(
     onBackToSignIn: () -> Unit,
     onSignUp: (String, String, String, String) -> Unit,
     onSignIn: (String, String) -> Unit,
-    onRequestEmailCode: (String) -> Unit,
     onVerifyOtp: (String) -> Unit,
     onResendOtp: () -> Unit,
     onRequestPasswordReset: (String) -> Unit,
@@ -118,7 +117,6 @@ fun AccountScreen(
             authState = authState,
             onBack = onBackToAccount,
             onSignIn = onSignIn,
-            onRequestEmailCode = onRequestEmailCode,
             onOpenSignUp = onOpenSignUp,
             onOpenForgotPassword = onOpenForgotPassword,
             onClearError = onClearError,
@@ -983,50 +981,22 @@ private fun SignInContent(
     authState: AuthUiState,
     onBack: () -> Unit,
     onSignIn: (String, String) -> Unit,
-    onRequestEmailCode: (String) -> Unit,
     onOpenSignUp: () -> Unit,
     onOpenForgotPassword: (String) -> Unit,
     onClearError: () -> Unit,
     showBack: Boolean = true,
 ) {
-    var useEmailCode by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf(authState.suggestedEmail.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val busy = authState.isBusy
     AuthFormPage(
         title = "Sign in",
-        subtitle = if (useEmailCode) {
-            "Enter your email and we'll send a 6-digit code to sign in."
-        } else {
-            "Sign in with your password, then confirm the 6-digit code we email you."
-        },
+        subtitle = "Sign in with your password, then confirm the 6-digit code we email you.",
         onBack = onBack,
         showBack = showBack,
     ) {
         StatusMessages(authState.errorMessage, authState.infoMessage)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillChip(
-                label = "Password",
-                selected = !useEmailCode,
-                onClick = {
-                    if (useEmailCode) {
-                        useEmailCode = false
-                        onClearError()
-                    }
-                },
-            )
-            PillChip(
-                label = "Email me a code",
-                selected = useEmailCode,
-                onClick = {
-                    if (!useEmailCode) {
-                        useEmailCode = true
-                        onClearError()
-                    }
-                },
-            )
-        }
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(18.dp),
@@ -1042,74 +1012,58 @@ private fun SignInContent(
                 keyboardType = KeyboardType.Email,
                 enabled = !busy,
             )
-            if (!useEmailCode) {
-                Spacer(Modifier.height(12.dp))
-                AuthTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        onClearError()
-                    },
-                    label = "Password",
-                    leadingIcon = Icons.Rounded.Lock,
-                    keyboardType = KeyboardType.Password,
-                    enabled = !busy,
-                    visualTransformation = if (showPassword) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                imageVector = if (showPassword) {
-                                    Icons.Rounded.VisibilityOff
-                                } else {
-                                    Icons.Rounded.Visibility
-                                },
-                                contentDescription = if (showPassword) {
-                                    "Hide password"
-                                } else {
-                                    "Show password"
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                )
-            }
+            Spacer(Modifier.height(12.dp))
+            AuthTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    onClearError()
+                },
+                label = "Password",
+                leadingIcon = Icons.Rounded.Lock,
+                keyboardType = KeyboardType.Password,
+                enabled = !busy,
+                visualTransformation = if (showPassword) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) {
+                                Icons.Rounded.VisibilityOff
+                            } else {
+                                Icons.Rounded.Visibility
+                            },
+                            contentDescription = if (showPassword) {
+                                "Hide password"
+                            } else {
+                                "Show password"
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
             Spacer(Modifier.height(16.dp))
-            if (useEmailCode) {
-                GradientButton(
-                    text = if (busy) "Sending code..." else "Email me a code",
-                    onClick = { onRequestEmailCode(email) },
-                    enabled = !busy,
-                    icon = Icons.Rounded.Email,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                GradientButton(
-                    text = if (busy) "Checking password..." else "Continue",
-                    onClick = { onSignIn(email, password) },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = { onOpenForgotPassword(email) },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Forgot password?")
-                }
+            GradientButton(
+                text = if (busy) "Checking password..." else "Continue",
+                onClick = { onSignIn(email, password) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = { onOpenForgotPassword(email) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Forgot password?")
             }
         }
         Text(
-            text = if (useEmailCode) {
-                "We'll email you a 6-digit code. No password needed."
-            } else {
-                "For your security, we'll email a 6-digit code after checking your password."
-            },
+            text = "For your security, we'll email a 6-digit code after checking your password.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

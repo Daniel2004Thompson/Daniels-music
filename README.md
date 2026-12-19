@@ -2,14 +2,21 @@
 
 <img src="docs/icon.png" width="112" alt="Daniels Music app icon" align="right" />
 
-A native Android music player built with Kotlin and Jetpack Compose.
+A native Android music player built with Kotlin and Jetpack Compose, with native Windows
+(WPF / .NET 8) and iOS (SwiftUI) desktop/mobile ports.
 
 ## Features
+
+The Android app includes all features below. The Windows and iOS ports are native reimplementations
+that cover the core player experience: local music import, library search/sort, favorites, playlists,
+playback controls (shuffle, repeat, speed, seek, sleep timer), and Deezer preview search/downloads.
+Android-only integrations not yet ported to Windows/iOS include Neon account sign-in and cloud sync,
+MediaStore folder access, YouTube/Mdundo/MusicBrainz pages, and the in-app web browser.
 
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums, plus a shortcut to search the open internet from any query; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
-- **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation and a 6-digit verification-code page), password sign-in confirmed by a 6-digit email code, “Email me a code” passwordless sign-in, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
+- **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation and a 6-digit verification-code page), password sign-in confirmed by a 6-digit email code, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
 - **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
@@ -88,6 +95,28 @@ app/src/main/java/com/daniel/danielsmusic/
 └── viewmodel/
     ├── MusicViewModel.kt        # Library, playback, sync bridge, restore
     └── AuthViewModel.kt         # Account, verification, and password reset UI state
+
+windows/                         # Native Windows desktop port (WPF, .NET 8)
+├── DanielsMusic.Windows.csproj
+├── MainWindow.xaml(.cs)         # Library, playlists, Deezer search, player bar
+├── Models.cs / LibraryStore.cs  # Song model, scanning, JSON state persistence
+├── DeezerClient.cs              # Deezer search + HTTPS preview download
+└── Assets/DanielsMusic.ico
+
+ios/                             # Native iOS port (SwiftUI, AVFoundation)
+├── project.yml                  # XcodeGen project definition (bundle id, version, plist)
+├── ExportOptions.plist.template # Template used by signed CI exports
+└── DanielsMusic/
+    ├── DanielsMusicApp.swift    # App entry point
+    ├── ContentView.swift        # Tabs, file importer, Now Playing sheet
+    ├── LibraryView.swift        # Import, search, sort, favorites, playlists menu
+    ├── PlaylistsView.swift      # Playlists + playlist detail
+    ├── InternetView.swift       # Deezer search, previews, downloads
+    ├── PlayerViews.swift        # Mini player + full Now Playing screen
+    ├── MusicModel.swift         # AVPlayer playback, library, persistence
+    ├── DeezerClient.swift       # Deezer search client
+    ├── Models.swift             # Codable models and formatting
+    └── Theme.swift              # Shared colors and gradient
 ```
 
 ## App icon
@@ -99,23 +128,69 @@ splash screen. The splash artwork lives in `app/src/main/res/drawable/ic_splash_
 [`docs/icon.svg`](docs/icon.svg), and the Android vector layers live in
 `app/src/main/res/drawable/ic_launcher_*.xml`.
 
-## Building the APK
+## Building and releases
 
-This project is not compiled on a phone or in Termux. Instead, GitHub Actions builds it automatically:
+GitHub Actions builds all three platforms automatically. The **Build and Release Daniels Music**
+workflow (`.github/workflows/build-apk.yml`, triggered on push and `workflow_dispatch`) publishes one
+GitHub Release per run (`v<version>-debug.<run-number>`) containing the same version for every platform:
+
+- `daniels-music-v13.0.0-android.apk` — debug-signed Android APK built with the committed debug keystore, so it installs over older builds without uninstalling first.
+- `daniels-music-v13.0.0-windows.exe` — self-contained 64-bit Windows desktop executable.
+- `daniels-music-v13.0.0-ios.ipa` — iOS app; signed when the optional Apple signing secrets below are configured, otherwise built as an unsigned IPA.
+
+To use it:
 
 1. Create a new repository on GitHub.
-2. Add it as a remote and push the `main` branch:
+2. Push the `main` branch and open the **Actions** tab.
+3. Wait for **Build and Release Daniels Music** to finish, then download the Android `.apk`, Windows `.exe`, or iOS `.ipa` from the **Releases** page (or the workflow artifacts).
+4. On Android, install the APK and grant the audio permission. Sign-in requires the Neon secrets described below.
 
-   ```bash
-   git remote add origin https://github.com/<your-username>/<repo-name>.git
-   git push -u origin main
-   ```
+The existing **Build Daniels Music** workflow (`.github/workflows/build.yml`) still uploads an Android-only
+debug APK artifact. Version names are read from `app/build.gradle.kts` (`versionName = "13.0.0"`) and
+passed to the Windows and iOS builds; the Android `versionCode` increases automatically on every CI build.
 
-3. Open the repository's **Actions** tab and wait for the **Build Daniels Music** workflow to finish (it also runs on manual `workflow_dispatch`).
-4. Download the `daniels-music-debug-apk` artifact, extract it, and install the `.apk` on your Android device. Each successful build also publishes a GitHub Release (`debug-build-<run-number>`) with the APK attached, so you can grab it directly from the **Releases** page.
-5. Sign in or create an account, then grant the audio permission.
+### Windows desktop build
 
-The workflow uses JDK 17, the Gradle wrapper, and uploads `app/build/outputs/apk/debug/*.apk`.
+Requires the .NET 8 SDK on Windows:
+
+```powershell
+dotnet publish windows/DanielsMusic.Windows.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/windows
+```
+
+The executable is `dist/windows/DanielsMusic.exe`. The Windows app keeps its favorites, playlists, and
+downloaded previews in `%LOCALAPPDATA%\DanielsMusic`.
+
+### iOS build and signing
+
+Requires macOS with Xcode 15+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The app targets
+iOS 16+ and uses `AVPlayer` with background audio enabled.
+
+```bash
+brew install xcodegen
+cd ios
+xcodegen generate
+open DanielsMusic.xcodeproj
+```
+
+The GitHub workflow always generates the project with XcodeGen. If all required Apple signing secrets
+are present, it imports the certificate and provisioning profile into a temporary keychain, archives the
+app, and exports a signed IPA with manual signing. If they are absent, it builds an unsigned IPA
+(`CODE_SIGNING_ALLOWED=NO`) suitable for sideloading/re-signing tools; an unsigned IPA cannot be installed
+on a stock device without re-signing.
+
+| Secret | Required | Notes |
+| --- | --- | --- |
+| `APPLE_CERTIFICATE_BASE64` | Signed IPA | Base64 of an Apple Development or Apple Distribution `.p12` certificate. |
+| `APPLE_CERTIFICATE_PASSWORD` | Signed IPA | Password used when exporting the `.p12`. |
+| `APPLE_PROVISIONING_PROFILE_BASE64` | Signed IPA | Base64 of the `.mobileprovision` profile for `com.daniel.danielsmusic`. |
+| `APPLE_TEAM_ID` | Signed IPA | Apple Developer Team ID. |
+| `APPLE_PROVISIONING_PROFILE_SPECIFIER` | Signed IPA | Provisioning profile name or UUID. |
+| `APPLE_EXPORT_METHOD` | Optional | `development` (default), `ad-hoc`, `app-store`, or `enterprise`. |
+| `APPLE_CODE_SIGN_IDENTITY` | Optional | Defaults to `Apple Development` for `development` and `Apple Distribution` otherwise. |
+
+The iOS app imports audio through the Files picker or the Files app (`UIFileSharingEnabled`), stores
+tracks in `Documents/Music`, and keeps favorites/playlists in `Application Support/state.json`.
 
 ### Neon account and sync configuration
 

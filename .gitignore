@@ -20,3 +20,15 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Windows desktop outputs
+windows/bin/
+windows/obj/
+
+# iOS generated project files
+ios/DanielsMusic.xcodeproj/
+ios/DanielsMusic/Info.plist
+
+# Release staging
+release/
+dist/

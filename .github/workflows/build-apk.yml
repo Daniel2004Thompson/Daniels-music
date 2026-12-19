@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build and Release Daniels Music
 
 on:
   push:
@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
 
     steps:
@@ -42,7 +42,8 @@ jobs:
           mkdir -p "$HOME/.android"
           KEYSTORE="$HOME/.android/debug.keystore"
           if [ -s "debug.keystore.base64" ]; then
-            # Use the committed keystore when it was pushed to GitHub.
+            # Use the committed keystore so every release is signed with the same key
+            # and can be installed over previous versions.
             echo "Decoding debug.keystore.base64"
             base64 --decode debug.keystore.base64 > "$KEYSTORE"
           elif [ -s "debug.keystore" ]; then
@@ -84,49 +85,262 @@ jobs:
             gradle :app:assembleDebug --no-daemon
           fi
 
-      - name: Upload debug APK
+      - name: Collect Android release file
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION="${VERSION:-13.0.0}"
+          mkdir -p release
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n1)"
+          if [ -z "$APK" ]; then
+            echo "No APK found" >&2
+            exit 1
+          fi
+          cp "$APK" "release/daniels-music-v${VERSION}-android.apk"
+
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: daniels-music-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: daniels-music-android
+          path: release/*.apk
           if-no-files-found: error
 
-      - name: Publish debug APK as GitHub release
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Windows executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION="${VERSION:-13.0.0}"
+          dotnet publish windows/DanielsMusic.Windows.csproj \
+            -c Release \
+            -r win-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=None \
+            -p:DebugSymbols=false \
+            -p:Version="$VERSION" \
+            -p:FileVersion="$VERSION.0" \
+            -p:AssemblyVersion="$VERSION.0" \
+            -o dist/windows
+          mkdir -p release
+          ls -la dist/windows
+          cp dist/windows/DanielsMusic.exe "release/daniels-music-v${VERSION}-windows.exe"
+          ls -la release
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: daniels-music-windows
+          path: release/*.exe
+          if-no-files-found: error
+
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen and generate project
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          cd ios
+          xcodegen generate
+
+      - name: Detect Apple signing secrets
+        id: signing
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_SPEC: ${{ secrets.APPLE_PROVISIONING_PROFILE_SPECIFIER }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$CERT_PASSWORD" ] && [ -n "$PROFILE" ] && [ -n "$TEAM_ID" ] && [ -n "$PROFILE_SPEC" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Import Apple signing certificate and provisioning profile
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          CERT_PATH="$RUNNER_TEMP/apple_cert.p12"
+          PROFILE_PATH="$RUNNER_TEMP/daniels.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo -n "$APPLE_CERTIFICATE_BASE64" | base64 -D > "$CERT_PATH"
+          echo -n "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 -D > "$PROFILE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          PROFILE_UUID="$(security cms -D -i "$PROFILE_PATH" | plutil -extract UUID raw -o - -)"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+
+      - name: Build signed IPA
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PROVISIONING_PROFILE_SPECIFIER: ${{ secrets.APPLE_PROVISIONING_PROFILE_SPECIFIER }}
+          APPLE_EXPORT_METHOD: ${{ secrets.APPLE_EXPORT_METHOD }}
+          APPLE_CODE_SIGN_IDENTITY: ${{ secrets.APPLE_CODE_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION="${VERSION:-13.0.0}"
+          METHOD="${APPLE_EXPORT_METHOD:-development}"
+          if [ -n "${APPLE_CODE_SIGN_IDENTITY:-}" ]; then
+            IDENTITY="$APPLE_CODE_SIGN_IDENTITY"
+          elif [ "$METHOD" = "development" ]; then
+            IDENTITY="Apple Development"
+          else
+            IDENTITY="Apple Distribution"
+          fi
+          cd ios
+          xcodebuild \
+            -project DanielsMusic.xcodeproj \
+            -scheme DanielsMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/DanielsMusic.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$IDENTITY" \
+            PROVISIONING_PROFILE_SPECIFIER="$APPLE_PROVISIONING_PROFILE_SPECIFIER" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            archive
+          sed \
+            -e "s/__EXPORT_METHOD__/${METHOD}/g" \
+            -e "s/__TEAM_ID__/${APPLE_TEAM_ID}/g" \
+            -e "s/__PROFILE_SPECIFIER__/${APPLE_PROVISIONING_PROFILE_SPECIFIER}/g" \
+            ExportOptions.plist.template > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/DanielsMusic.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export"
+          mkdir -p "$GITHUB_WORKSPACE/release"
+          IPA="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' | head -n1)"
+          if [ -z "$IPA" ]; then
+            echo "No signed IPA exported" >&2
+            exit 1
+          fi
+          cp "$IPA" "$GITHUB_WORKSPACE/release/daniels-music-v${VERSION}-ios.ipa"
+
+      - name: Build unsigned IPA
+        if: steps.signing.outputs.enabled != 'true'
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION="${VERSION:-13.0.0}"
+          cd ios
+          xcodebuild \
+            -project DanielsMusic.xcodeproj \
+            -scheme DanielsMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            build
+          APP_PATH="$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name 'DanielsMusic.app' | head -n1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "No iOS app bundle was built" >&2
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          mkdir -p "$GITHUB_WORKSPACE/release"
+          cd "$RUNNER_TEMP"
+          zip -r -q "$GITHUB_WORKSPACE/release/daniels-music-v${VERSION}-ios.ipa" Payload
+          echo "Built unsigned IPA (configure Apple signing secrets for an installable signed IPA)."
+
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: daniels-music-ios
+          path: release/*.ipa
+          if-no-files-found: error
+
+  release:
+    needs: [build-android, build-windows, build-ios]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: daniels-music-*
+          merge-multiple: true
+
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # Read the app version straight from the build script so tags stay in sync.
-          VERSION="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1 || true)"
-          VERSION="${VERSION:-unknown}"
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION="${VERSION:-13.0.0}"
           TAG="v${VERSION}-debug.${GITHUB_RUN_NUMBER}"
-          TITLE="Daniels Music v${VERSION} debug build ${GITHUB_RUN_NUMBER}"
+          TITLE="Daniels Music v${VERSION} build ${GITHUB_RUN_NUMBER}"
+          NOTES="Automatic release of Daniels Music v${VERSION} from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}.
+
+          - Android: installable debug APK
+          - Windows: self-contained x64 .exe
+          - iOS: .ipa (signed when Apple signing secrets are configured, unsigned otherwise)"
+          echo "Release files:"
+          ls -la dist
           shopt -s nullglob
-          APKS=(app/build/outputs/apk/debug/*.apk)
-          if [ ${#APKS[@]} -eq 0 ]; then
-            echo "No APK found to release" >&2
+          FILES=(dist/*.apk dist/*.exe dist/*.ipa)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No release files found" >&2
             exit 1
           fi
-          # Attach with a versioned filename so the download is self-describing.
-          RELEASE_APKS=()
-          for apk in "${APKS[@]}"; do
-            if [ ${#APKS[@]} -eq 1 ]; then
-              dest="daniels-music-v${VERSION}-debug.apk"
-            else
-              dest="daniels-music-v${VERSION}-$(basename "$apk")"
-            fi
-            cp "$apk" "$dest"
-            RELEASE_APKS+=("$dest")
-          done
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Re-run of the same workflow run: refresh the existing release.
-            gh release upload "$TAG" "${RELEASE_APKS[@]}" --clobber
-            gh release edit "$TAG" --title "$TITLE" --latest
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" "${RELEASE_APKS[@]}" \
+            gh release create "$TAG" "${FILES[@]}" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
-              --notes "Automatic debug APK build of Daniels Music v${VERSION} from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}." \
+              --notes "$NOTES" \
               --latest
           fi

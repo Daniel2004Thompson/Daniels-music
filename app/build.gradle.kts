@@ -13,6 +13,18 @@ fun envBuildConfigString(name: String): String =
         .replace("\n", "\\n")
         .replace("\r", "\\r")
 
+/**
+ * Every build gets a strictly increasing versionCode so a new APK can be
+ * installed directly over an older copy without uninstalling it first.
+ * Seconds since 2024-01-01 stay within Android's Int limit until 2092.
+ */
+fun autoVersionCode(): Int {
+    val override = System.getenv("VERSION_CODE")?.trim()?.toIntOrNull()
+    if (override != null) return override
+    val secondsSinceBase = System.currentTimeMillis() / 1000L - 1_704_067_200L
+    return secondsSinceBase.coerceAtLeast(1L).toInt()
+}
+
 android {
     namespace = "com.daniel.danielsmusic"
     compileSdk = 35
@@ -21,8 +33,8 @@ android {
         applicationId = "com.daniel.danielsmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 35
-        versionName = "12.0.0"
+        versionCode = autoVersionCode()
+        versionName = "13.0.0"
 
         buildConfigField(
             "String",
