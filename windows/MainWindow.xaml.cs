@@ -82,7 +82,7 @@ public partial class MainWindow : Window
     private static string BuildVersion()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "13.0.0";
+        return version != null ? $"{version.Major}.{version.Minor}.{version.Build}" : "14.0.0";
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)

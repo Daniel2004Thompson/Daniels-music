@@ -25,7 +25,7 @@ enum DeezerClient {
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
-        request.setValue("DanielsMusic/13.0.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppConfig.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -36,15 +36,39 @@ enum DeezerClient {
         let decoded = try JSONDecoder().decode(SearchResponse.self, from: data)
         return decoded.data.compactMap { item in
             guard let preview = item.preview, preview.hasPrefix("https://") else { return nil }
-            return OnlineTrack(
-                id: item.id,
-                title: item.title ?? "Unknown title",
-                artist: item.artist?.name ?? "Unknown artist",
-                album: item.album?.title ?? "Unknown album",
-                duration: Double(item.duration ?? 30),
-                previewURL: preview
-            )
+            return track(from: item, preview: preview)
         }
+    }
+
+    static func track(id: Int) async throws -> OnlineTrack {
+        guard let url = URL(string: "https://api.deezer.com/track/\(id)") else {
+            throw DeezerError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue(AppConfig.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw DeezerError.invalidResponse
+        }
+        let item = try JSONDecoder().decode(Item.self, from: data)
+        guard let preview = item.preview, preview.hasPrefix("https://") else {
+            throw DeezerError.invalidResponse
+        }
+        return track(from: item, preview: preview)
+    }
+
+    private static func track(from item: Item, preview: String) -> OnlineTrack {
+        OnlineTrack(
+            id: item.id,
+            title: item.title ?? "Unknown title",
+            artist: item.artist?.name ?? "Unknown artist",
+            album: item.album?.title ?? "Unknown album",
+            duration: Double(item.duration ?? 30),
+            previewURL: preview
+        )
     }
 
     private struct SearchResponse: Decodable {

@@ -46,6 +46,52 @@ struct SavedPlaylist: Identifiable, Codable, Hashable {
 struct PersistedState: Codable {
     var favoriteIds: [String] = []
     var playlists: [SavedPlaylist] = []
+    var onlineTracks: [String: StoredTrack] = [:]
+    var downloadedOnlineIds: [String] = []
+
+    init(
+        favoriteIds: [String] = [],
+        playlists: [SavedPlaylist] = [],
+        onlineTracks: [String: StoredTrack] = [:],
+        downloadedOnlineIds: [String] = []
+    ) {
+        self.favoriteIds = favoriteIds
+        self.playlists = playlists
+        self.onlineTracks = onlineTracks
+        self.downloadedOnlineIds = downloadedOnlineIds
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case favoriteIds
+        case playlists
+        case onlineTracks
+        case downloadedOnlineIds
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        favoriteIds = try container.decodeIfPresent([String].self, forKey: .favoriteIds) ?? []
+        playlists = try container.decodeIfPresent([SavedPlaylist].self, forKey: .playlists) ?? []
+        onlineTracks = try container.decodeIfPresent([String: StoredTrack].self, forKey: .onlineTracks) ?? [:]
+        downloadedOnlineIds = try container.decodeIfPresent([String].self, forKey: .downloadedOnlineIds) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(favoriteIds, forKey: .favoriteIds)
+        try container.encode(playlists, forKey: .playlists)
+        try container.encode(onlineTracks, forKey: .onlineTracks)
+        try container.encode(downloadedOnlineIds, forKey: .downloadedOnlineIds)
+    }
+}
+
+struct StoredTrack: Codable, Hashable {
+    var trackId: String
+    var title: String
+    var artist: String
+    var album: String
+    var duration: Double
+    var previewURL: String
 }
 
 struct OnlineTrack: Identifiable, Hashable {

@@ -34,7 +34,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = autoVersionCode()
-        versionName = "13.0.0"
+        versionName = "14.0.0"
 
         buildConfigField(
             "String",

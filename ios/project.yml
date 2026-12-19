@@ -9,8 +9,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "13.0.0"
+    MARKETING_VERSION: "14.0.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Injected by the release workflow from the NEON_AUTH_URL and
+    # NEON_DATA_API_URL repository secrets. Empty values disable account
+    # sign-in and cloud sync in local builds.
+    NEON_AUTH_URL: ""
+    NEON_DATA_API_URL: ""
 
 targets:
   DanielsMusic:
@@ -27,6 +32,8 @@ targets:
         CFBundleDisplayName: Daniels Music
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NeonAuthURL: "$(NEON_AUTH_URL)"
+        NeonDataAPIURL: "$(NEON_DATA_API_URL)"
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIBackgroundModes:

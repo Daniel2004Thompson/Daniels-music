@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-13.0.0}"
+          VERSION="${VERSION:-14.0.0}"
           mkdir -p release
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n1)"
           if [ -z "$APK" ]; then
@@ -122,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-13.0.0}"
+          VERSION="${VERSION:-14.0.0}"
           dotnet publish windows/DanielsMusic.Windows.csproj \
             -c Release \
             -r win-x64 \
@@ -210,10 +210,12 @@ jobs:
           APPLE_PROVISIONING_PROFILE_SPECIFIER: ${{ secrets.APPLE_PROVISIONING_PROFILE_SPECIFIER }}
           APPLE_EXPORT_METHOD: ${{ secrets.APPLE_EXPORT_METHOD }}
           APPLE_CODE_SIGN_IDENTITY: ${{ secrets.APPLE_CODE_SIGN_IDENTITY }}
+          NEON_AUTH_URL: ${{ secrets.NEON_AUTH_URL }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-13.0.0}"
+          VERSION="${VERSION:-14.0.0}"
           METHOD="${APPLE_EXPORT_METHOD:-development}"
           if [ -n "${APPLE_CODE_SIGN_IDENTITY:-}" ]; then
             IDENTITY="$APPLE_CODE_SIGN_IDENTITY"
@@ -236,6 +238,8 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="$APPLE_PROVISIONING_PROFILE_SPECIFIER" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            NEON_AUTH_URL="$NEON_AUTH_URL" \
+            NEON_DATA_API_URL="$NEON_DATA_API_URL" \
             archive
           sed \
             -e "s/__EXPORT_METHOD__/${METHOD}/g" \
@@ -257,10 +261,13 @@ jobs:
 
       - name: Build unsigned IPA
         if: steps.signing.outputs.enabled != 'true'
+        env:
+          NEON_AUTH_URL: ${{ secrets.NEON_AUTH_URL }}
+          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-13.0.0}"
+          VERSION="${VERSION:-14.0.0}"
           cd ios
           xcodebuild \
             -project DanielsMusic.xcodeproj \
@@ -275,6 +282,8 @@ jobs:
             DEVELOPMENT_TEAM="" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            NEON_AUTH_URL="$NEON_AUTH_URL" \
+            NEON_DATA_API_URL="$NEON_DATA_API_URL" \
             build
           APP_PATH="$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name 'DanielsMusic.app' | head -n1)"
           if [ -z "$APP_PATH" ]; then
@@ -318,7 +327,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-13.0.0}"
+          VERSION="${VERSION:-14.0.0}"
           TAG="v${VERSION}-debug.${GITHUB_RUN_NUMBER}"
           TITLE="Daniels Music v${VERSION} build ${GITHUB_RUN_NUMBER}"
           NOTES="Automatic release of Daniels Music v${VERSION} from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}.

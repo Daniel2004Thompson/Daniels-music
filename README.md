@@ -7,16 +7,15 @@ A native Android music player built with Kotlin and Jetpack Compose, with native
 
 ## Features
 
-The Android app includes all features below. The Windows and iOS ports are native reimplementations
-that cover the core player experience: local music import, library search/sort, favorites, playlists,
-playback controls (shuffle, repeat, speed, seek, sleep timer), and Deezer preview search/downloads.
-Android-only integrations not yet ported to Windows/iOS include Neon account sign-in and cloud sync,
-MediaStore folder access, YouTube/Mdundo/MusicBrainz pages, and the in-app web browser.
+The Android app includes all features below. The iOS app is a native reimplementation that covers the
+core player experience plus Neon account sign-in, cloud sync, and library restore. The Windows port
+covers the core player experience but not Neon account sign-in or cloud sync yet. Other Android-only
+integrations include MediaStore folder access, YouTube/Mdundo/MusicBrainz pages, and the in-app browser.
 
 - **Local library** — lists songs from the device's MediaStore with title, artist, album, duration, and album art.
 - **Search & discovery** — instant search across local titles, artists, and albums, plus a shortcut to search the open internet from any query; sort by title, artist, album, duration, or recently added.
 - **Favorites** — heart songs to save them, filter the library to favorites only, and keep them across launches.
-- **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation and a 6-digit verification-code page), password sign-in confirmed by a 6-digit email code, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
+- **Account & cloud sync** — required Neon Managed Better Auth sign-in with email/password sign-up (including password confirmation and a 6-digit verification-code page), password sign-in confirmed by a 6-digit email code, and password reset with a 6-digit email code. On launch, the sign-in page is shown until an account is signed in, with a link to create one. Sessions are stored in Android Keystore encrypted storage on Android and the iOS Keychain on iOS. Favorites, playlists, and finished online downloads sync with the Neon Data API using local-first union merge, and saved sessions keep working offline.
 - **Restore your library** — signed-in users can review synced online downloads and re-download missing tracks by ID with per-track progress. Local-only files are never uploaded.
 - **Smart playback** — Media3 ExoPlayer with play/pause, next/previous, seek bar, 10/20/30-second rewind and fast-forward, shuffle (including shuffle all), and repeat (off / all / one).
 - **Queue management** — view Up Next, jump to any track, reorder tracks, and remove tracks.
@@ -111,11 +110,19 @@ ios/                             # Native iOS port (SwiftUI, AVFoundation)
     ├── ContentView.swift        # Tabs, file importer, Now Playing sheet
     ├── LibraryView.swift        # Import, search, sort, favorites, playlists menu
     ├── PlaylistsView.swift      # Playlists + playlist detail
-    ├── InternetView.swift       # Deezer search, previews, downloads
+    ├── InternetView.swift       # Deezer search, favorites, playlists, previews, downloads
+    ├── AccountView.swift        # Sign-in/up, email code verification, reset, Account tab, restore
     ├── PlayerViews.swift        # Mini player + full Now Playing screen
-    ├── MusicModel.swift         # AVPlayer playback, library, persistence
-    ├── DeezerClient.swift       # Deezer search client
-    ├── Models.swift             # Codable models and formatting
+    ├── MusicModel.swift         # AVPlayer playback, library, persistence, sync bridge
+    ├── AuthRepository.swift     # Better Auth client and Keychain session store
+    ├── AuthViewModel.swift      # Account state, validation, navigation, sign-out
+    ├── CloudSyncManager.swift   # Pending mutation replay, union merge, retries
+    ├── CloudSyncModels.swift    # Sync rows, snapshots, stable IDs
+    ├── CloudSyncStore.swift     # Pending queue and remote download cache
+    ├── NeonDataApiRepository.swift # JWT-authenticated PostgREST sync client
+    ├── AppConfig.swift          # Version, user agent, injected auth/API URLs
+    ├── DeezerClient.swift       # Deezer search and track Preview client
+    ├── Models.swift             # Codable models, persisted state, formatting
     └── Theme.swift              # Shared colors and gradient
 ```
 
@@ -134,9 +141,9 @@ GitHub Actions builds all three platforms automatically. The **Build and Release
 workflow (`.github/workflows/build-apk.yml`, triggered on push and `workflow_dispatch`) publishes one
 GitHub Release per run (`v<version>-debug.<run-number>`) containing the same version for every platform:
 
-- `daniels-music-v13.0.0-android.apk` — debug-signed Android APK built with the committed debug keystore, so it installs over older builds without uninstalling first.
-- `daniels-music-v13.0.0-windows.exe` — self-contained 64-bit Windows desktop executable.
-- `daniels-music-v13.0.0-ios.ipa` — iOS app; signed when the optional Apple signing secrets below are configured, otherwise built as an unsigned IPA.
+- `daniels-music-v14.0.0-android.apk` — debug-signed Android APK built with the committed debug keystore, so it installs over older builds without uninstalling first.
+- `daniels-music-v14.0.0-windows.exe` — self-contained 64-bit Windows desktop executable.
+- `daniels-music-v14.0.0-ios.ipa` — iOS app; signed when the optional Apple signing secrets below are configured, otherwise built as an unsigned IPA.
 
 To use it:
 
@@ -146,7 +153,7 @@ To use it:
 4. On Android, install the APK and grant the audio permission. Sign-in requires the Neon secrets described below.
 
 The existing **Build Daniels Music** workflow (`.github/workflows/build.yml`) still uploads an Android-only
-debug APK artifact. Version names are read from `app/build.gradle.kts` (`versionName = "13.0.0"`) and
+debug APK artifact. Version names are read from `app/build.gradle.kts` (`versionName = "14.0.0"`) and
 passed to the Windows and iOS builds; the Android `versionCode` increases automatically on every CI build.
 
 ### Windows desktop build
@@ -190,21 +197,24 @@ on a stock device without re-signing.
 | `APPLE_CODE_SIGN_IDENTITY` | Optional | Defaults to `Apple Development` for `development` and `Apple Distribution` otherwise. |
 
 The iOS app imports audio through the Files picker or the Files app (`UIFileSharingEnabled`), stores
-tracks in `Documents/Music`, and keeps favorites/playlists in `Application Support/state.json`.
+tracks in `Documents/Music`, keeps local favorites/playlists in `Application Support/state.json`, and
+stores the Neon session cookies in the iOS Keychain. It supports the same password sign-in with a
+6-digit email code, account creation with email verification, and password reset as Android.
 
 ### Neon account and sync configuration
 
-Builds read these environment variables into `BuildConfig` and never commit their values:
+Android builds read these environment variables into `BuildConfig`; iOS builds inject them into
+`Info.plist` at Xcode build time. Their values are never committed:
 
 | Variable | Required for | Notes |
 | --- | --- | --- |
 | `NEON_AUTH_URL` | Accounts | Managed Better Auth base URL, for example `https://<endpoint>/neondb/auth`. |
 | `NEON_DATA_API_URL` | Cloud sync | Neon Data API REST URL; `/rest/v1` is appended when omitted. The endpoint must have Managed Better Auth JWTs enabled. |
 
-Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so both build workflows receive them. Sign-in is required, so configure `NEON_AUTH_URL` before building; if a value is missing or invalid, the sign-in page shows a configuration message and the app stays there.
+Add them under the GitHub repository's **Settings → Secrets and variables → Actions** so all build workflows receive them. Sign-in is required, so configure `NEON_AUTH_URL` before building; if a value is missing or invalid, the sign-in page shows a configuration message and the app stays there.
 
 Email verification, sign-in confirmation, and password reset use Managed Better Auth's Email OTP endpoints, so enable **Sign-in with Email** in Neon. If new accounts must verify their address, enable **Verify at Sign-up** and choose the **Verification code** method.
 
-Cloud sync expects `favorites(track_id, title, artist)`, `downloads(track_id, title, artist)`, `playlists(id, name)`, and `playlist_tracks(playlist_id, track_id, title, artist, position)` tables in Neon. The Android client never sends `user_id`; configure row-level security on those tables so each signed-in user can only read and write their own rows.
+Cloud sync expects `favorites(track_id, title, artist)`, `downloads(track_id, title, artist)`, `playlists(id, name)`, and `playlist_tracks(playlist_id, track_id, title, artist, position)` tables in Neon. Neither the Android nor iOS client sends `user_id`; configure row-level security on those tables so each signed-in user can only read and write their own rows.
 
-For each sync request, the app asks Managed Better Auth for the short-lived JWT with `GET /get-session` using its stored session cookie, reads the `set-auth-jwt` response header (falling back to `session.token`), and sends it to the Data API as `Authorization: Bearer`. No API key, JWT, or Postgres connection string is stored in the app; enable **Use Neon Auth** when configuring the Data API. Only online-track library data is synced, and local files are never uploaded.
+For each sync request, both apps ask Managed Better Auth for the short-lived JWT with `GET /get-session` using its stored session cookie, reads the `set-auth-jwt` response header (falling back to `session.token`), and sends it to the Data API as `Authorization: Bearer`. No API key, JWT, or Postgres connection string is stored in the app; enable **Use Neon Auth** when configuring the Data API. Only online-track library data is synced, and local files are never uploaded.

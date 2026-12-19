@@ -18,10 +18,7 @@ struct LibraryView: View {
     @State private var favoritesOnly = false
 
     private var displayedSongs: [Song] {
-        var items = model.songs
-        if favoritesOnly {
-            items = items.filter { model.favoriteIds.contains($0.id) }
-        }
+        var items = favoritesOnly ? model.favoriteSongs : model.songs
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             items = items.filter {
@@ -216,7 +213,7 @@ struct SongRow: View {
                 .font(.caption2)
                 .foregroundStyle(Theme.textMuted)
 
-            if !song.isRemote {
+            if model.canFavorite(song) {
                 Button {
                     model.toggleFavorite(song)
                 } label: {
@@ -226,7 +223,9 @@ struct SongRow: View {
                         )
                 }
                 .buttonStyle(.plain)
+            }
 
+            if !song.isRemote {
                 Menu {
                     if model.playlists.isEmpty {
                         Text("Create a playlist first")

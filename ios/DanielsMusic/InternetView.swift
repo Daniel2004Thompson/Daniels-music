@@ -97,6 +97,34 @@ struct InternetView: View {
                                         .font(.caption2)
                                         .foregroundStyle(Theme.textMuted)
                                     Button {
+                                        model.toggleFavorite(track)
+                                    } label: {
+                                        Image(
+                                            systemName: model.isFavorite(track) ? "heart.fill" : "heart"
+                                        )
+                                        .font(.title3)
+                                        .foregroundStyle(
+                                            model.isFavorite(track) ? Theme.accentPink : Theme.textMuted
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    Menu {
+                                        if model.playlists.isEmpty {
+                                            Text("Create a playlist first")
+                                        } else {
+                                            ForEach(model.playlists) { playlist in
+                                                Button(playlist.name) {
+                                                    model.addOnlineTrack(track, to: playlist.id)
+                                                }
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: "text.badge.plus")
+                                            .font(.title3)
+                                            .foregroundStyle(Theme.textMuted)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button {
                                         model.playPreview(track)
                                     } label: {
                                         Image(systemName: "play.circle.fill")
@@ -107,11 +135,16 @@ struct InternetView: View {
                                     Button {
                                         Task { await model.downloadOnline(track) }
                                     } label: {
-                                        Image(systemName: "arrow.down.circle")
-                                            .font(.title3)
-                                            .foregroundStyle(Theme.accentPink)
+                                        Image(
+                                            systemName: model.isDownloaded(trackId: String(track.id))
+                                                ? "checkmark.circle.fill"
+                                                : "arrow.down.circle"
+                                        )
+                                        .font(.title3)
+                                        .foregroundStyle(Theme.accentPink)
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(model.isDownloaded(trackId: String(track.id)))
                                 }
                                 .listRowBackground(Theme.card)
                             }

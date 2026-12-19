@@ -3,11 +3,25 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @ObservedObject var model: MusicModel
+    @ObservedObject var auth: AuthViewModel
     @State private var selectedTab = 0
     @State private var showNowPlaying = false
     @State private var showImporter = false
 
     var body: some View {
+        Group {
+            if !auth.state.configured {
+                NotConfiguredView()
+            } else if auth.state.user == nil {
+                AccountGateView(auth: auth)
+            } else {
+                mainTabs
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    private var mainTabs: some View {
         TabView(selection: $selectedTab) {
             LibraryView(
                 model: model,
@@ -30,8 +44,13 @@ struct ContentView: View {
                     Label("Internet", systemImage: "globe")
                 }
                 .tag(2)
+
+            AccountView(auth: auth, model: model)
+                .tabItem {
+                    Label("Account", systemImage: "person.crop.circle")
+                }
+                .tag(3)
         }
-        .tint(Theme.accent)
         .fileImporter(
             isPresented: $showImporter,
             allowedContentTypes: [.audio],
