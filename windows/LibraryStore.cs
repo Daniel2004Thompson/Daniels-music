@@ -23,7 +23,7 @@ public sealed class LibraryStore
     {
         AppDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DanielsMusic",
+            "DanielsMusic"
         );
         DownloadsDirectory = Path.Combine(AppDirectory, "Music");
         StatePath = Path.Combine(AppDirectory, "state.json");

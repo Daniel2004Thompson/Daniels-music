@@ -127,7 +127,7 @@ public partial class MainWindow : Window
         if (previousPath != null)
         {
             _currentLocalSong = _allSongs.FirstOrDefault(
-                song => string.Equals(song.FilePath, previousPath, StringComparison.OrdinalIgnoreCase),
+                song => string.Equals(song.FilePath, previousPath, StringComparison.OrdinalIgnoreCase)
             ) ?? _currentLocalSong;
         }
         RefreshVisibleSongs();
@@ -272,7 +272,7 @@ public partial class MainWindow : Window
         else
         {
             _state.FavoritePaths.RemoveAll(
-                path => string.Equals(path, song.FilePath, StringComparison.OrdinalIgnoreCase),
+                path => string.Equals(path, song.FilePath, StringComparison.OrdinalIgnoreCase)
             );
         }
         _store.SaveState(_state);
@@ -329,7 +329,7 @@ public partial class MainWindow : Window
         foreach (var path in playlist.SongPaths)
         {
             var song = _allSongs.FirstOrDefault(
-                item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase),
+                item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)
             );
             if (song != null) _playlistSongs.Add(song);
         }
@@ -386,7 +386,7 @@ public partial class MainWindow : Window
         if (PlaylistsList.SelectedItem is not SavedPlaylist playlist) return;
         if (PlaylistSongsList.SelectedItem is not Song song) return;
         playlist.SongPaths.RemoveAll(
-            path => string.Equals(path, song.FilePath, StringComparison.OrdinalIgnoreCase),
+            path => string.Equals(path, song.FilePath, StringComparison.OrdinalIgnoreCase)
         );
         _store.SaveState(_state);
         RefreshPlaylistSongs(playlist);
