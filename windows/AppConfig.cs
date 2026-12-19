@@ -11,7 +11,7 @@ public static class AppConfig
             var version = Assembly.GetExecutingAssembly().GetName().Version;
             return version != null
                 ? $"{version.Major}.{version.Minor}.{version.Build}"
-                : "14.1.0";
+                : "15.0.0";
         }
     }
 

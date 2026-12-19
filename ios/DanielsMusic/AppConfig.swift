@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppConfig {
-    static let fallbackVersion = "14.1.0"
+    static let fallbackVersion = "15.0.0"
 
     static var appVersion: String {
         let raw = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

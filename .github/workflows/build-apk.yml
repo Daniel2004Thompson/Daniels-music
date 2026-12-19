@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-14.1.0}"
+          VERSION="${VERSION:-15.0.0}"
           mkdir -p release
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n1)"
           if [ -z "$APK" ]; then
@@ -125,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-14.1.0}"
+          VERSION="${VERSION:-15.0.0}"
           dotnet publish windows/DanielsMusic.Windows.csproj \
             -c Release \
             -r win-x64 \
@@ -218,7 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-14.1.0}"
+          VERSION="${VERSION:-15.0.0}"
           METHOD="${APPLE_EXPORT_METHOD:-development}"
           if [ -n "${APPLE_CODE_SIGN_IDENTITY:-}" ]; then
             IDENTITY="$APPLE_CODE_SIGN_IDENTITY"
@@ -270,7 +270,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-14.1.0}"
+          VERSION="${VERSION:-15.0.0}"
           cd ios
           xcodebuild \
             -project DanielsMusic.xcodeproj \
@@ -330,7 +330,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION="${VERSION:-14.1.0}"
+          VERSION="${VERSION:-15.0.0}"
           TAG="v${VERSION}-debug.${GITHUB_RUN_NUMBER}"
           TITLE="Daniels Music v${VERSION} build ${GITHUB_RUN_NUMBER}"
           NOTES="Automatic release of Daniels Music v${VERSION} from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}.

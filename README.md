@@ -149,9 +149,9 @@ GitHub Actions builds all three platforms automatically. The **Build and Release
 workflow (`.github/workflows/build-apk.yml`, triggered on push and `workflow_dispatch`) publishes one
 GitHub Release per run (`v<version>-debug.<run-number>`) containing the same version for every platform:
 
-- `daniels-music-v14.1.0-android.apk` — debug-signed Android APK built with the committed debug keystore, so it installs over older builds without uninstalling first.
-- `daniels-music-v14.1.0-windows.exe` — self-contained 64-bit Windows desktop executable.
-- `daniels-music-v14.1.0-ios.ipa` — iOS app; signed when the optional Apple signing secrets below are configured, otherwise built as an unsigned IPA.
+- `daniels-music-v15.0.0-android.apk` — debug-signed Android APK built with the committed debug keystore, so it installs over older builds without uninstalling first.
+- `daniels-music-v15.0.0-windows.exe` — self-contained 64-bit Windows desktop executable.
+- `daniels-music-v15.0.0-ios.ipa` — iOS app; signed when the optional Apple signing secrets below are configured, otherwise built as an unsigned IPA.
 
 To use it:
 
@@ -161,7 +161,7 @@ To use it:
 4. On Android, install the APK and grant the audio permission. Sign-in requires the Neon secrets described below.
 
 The existing **Build Daniels Music** workflow (`.github/workflows/build.yml`) still uploads an Android-only
-debug APK artifact. Version names are read from `app/build.gradle.kts` (`versionName = "14.1.0"`) and
+debug APK artifact. Version names are read from `app/build.gradle.kts` (`versionName = "15.0.0"`) and
 passed to the Windows and iOS builds; the Android `versionCode` increases automatically on every CI build.
 
 ### Windows desktop build
